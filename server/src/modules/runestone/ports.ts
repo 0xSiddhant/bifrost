@@ -14,7 +14,7 @@ export interface RunestoneListFilter {
   q?: string;
   /** Exact device id (client maps a picked author name to its id). */
   authorDeviceId?: string;
-  /** Only documents in this format (PLAN-42); absent means both. */
+  /** Only documents in this format (PLAN-42, PLAN-44); absent means every format. */
   format?: RunestoneFormat;
   sort: RunestoneSort;
   order: 'asc' | 'desc';

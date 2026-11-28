@@ -164,8 +164,8 @@ export interface RunestoneSummary {
   format: RunestoneFormat;
 }
 
-/** A Runestone's document format (PLAN-42). */
-export type RunestoneFormat = 'json' | 'jsonc';
+/** A Runestone's document format: JSON, JSONC (PLAN-42) or JSON Lines (PLAN-44). */
+export type RunestoneFormat = 'json' | 'jsonc' | 'jsonl';
 
 /** A saved Markdown document as the Edda library lists it (PLAN-11). */
 export interface EddaSummary {

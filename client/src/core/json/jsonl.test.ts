@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   FORMAT_FILE,
@@ -20,6 +22,12 @@ import {
   sortJsonlKeys,
   validateJson,
 } from './index';
+
+// Read with fs, as the server reads it: Vite's JSON loader refuses the
+// unpaired-surrogate escapes the table needs, which JSON.parse accepts.
+const sharedCases = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./jsonl.cases.json', import.meta.url)), 'utf8'),
+) as { cases: Array<{ note: string; text: string; valid: boolean }> };
 
 /**
  * JSON Lines (PLAN-44): one strict JSON value per physical line. Strict JSON's
@@ -332,4 +340,18 @@ describe('decodeJsonlFile', () => {
     expect(!result.ok && result.reason).toMatch(/^line 2 has a lone carriage return/);
     expect(decodeJsonlFile(utf8('1\r')).ok).toBe(false);
   });
+});
+
+describe('the shared JSONL table (with the server)', () => {
+  it('reads it', () => {
+    expect(sharedCases.cases.length).toBeGreaterThan(20);
+  });
+
+  for (const { note, text, valid } of sharedCases.cases) {
+    it(`${valid ? 'accepts' : 'refuses'} ${note}`, () => {
+      expect(isValidJsonl(text)).toBe(valid);
+      // A refused document always says where.
+      if (!valid) expect(parseJsonl(text).issues.length).toBeGreaterThan(0);
+    });
+  }
 });

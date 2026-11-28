@@ -142,3 +142,50 @@ describe('0014_runestone_format (PLAN-42)', () => {
     }
   });
 });
+
+describe('JSON Lines needs no migration (PLAN-44)', () => {
+  const columns = (handle: DbHandle) =>
+    handle.sqlite
+      .prepare('SELECT name, type, "notnull", dflt_value FROM pragma_table_info(\'runestones\')')
+      .all();
+
+  it('stores jsonl beside the JSON and JSONC rows of an existing install, which keep theirs', () => {
+    const handle = freshDb();
+    try {
+      // An install from before PLAN-44: the same migrations, holding both older formats.
+      runMigrations(handle);
+      const insert = handle.sqlite.prepare(
+        'INSERT INTO runestones (id, name, slug, content, size_bytes, created_at, modified_at, format) VALUES (?, ?, ?, ?, ?, 1, 1, ?)',
+      );
+      insert.run('aaaaaa', 'Strict', 'strict-aaaaaa', '{"a":1}', 7, 'json');
+      insert.run('bbbbbb', 'Commented', 'commented-bbbbbb', '{"a":1,}', 8, 'jsonc');
+
+      // The upgrade: booting the new build applies nothing new and changes no row.
+      runMigrations(handle);
+      // Drizzle's SQLite text enum is TypeScript only: no CHECK constraint to widen.
+      const table = handle.sqlite
+        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'runestones'")
+        .get() as { sql: string };
+      expect(table.sql).not.toMatch(/check/i);
+      insert.run('cccccc', 'Lines', 'lines-cccccc', '{"a":1}\n{"b":2}\n', 16, 'jsonl');
+
+      const rows = handle.sqlite.prepare('SELECT id, format FROM runestones ORDER BY id').all();
+      expect(rows).toEqual([
+        { id: 'aaaaaa', format: 'json' },
+        { id: 'bbbbbb', format: 'jsonc' },
+        { id: 'cccccc', format: 'jsonl' },
+      ]);
+      expect(handle.sqlite.pragma('integrity_check', { simple: true })).toBe('ok');
+
+      const fresh = freshDb();
+      try {
+        runMigrations(fresh);
+        expect(columns(handle)).toEqual(columns(fresh));
+      } finally {
+        checkpointAndClose(fresh);
+      }
+    } finally {
+      checkpointAndClose(handle);
+    }
+  });
+});
