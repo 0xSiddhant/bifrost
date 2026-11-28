@@ -6,7 +6,7 @@ Give Runestone, Edda, Groot and Atlas a **From URL** action beside Import. The v
 
 ## Gate
 
-PLAN-43 and PLAN-44 merged. Single PR. **Independent of PLAN-46 and PLAN-47** (owner, 2026-11-28): none waits for another. They do share `core/github/request.ts`; whichever of 45 and 46 lands first creates it exactly as "The shared client" below specifies, and the other reuses it unchanged.
+PLAN-43 and PLAN-44 merged. Single PR. **Independent of PLAN-46 and PLAN-47** (owner, 2026-11-28): none waits for another. They do share `core/github/request.ts` and the e2e GitHub stub; whichever of 45 and 46 lands first creates each exactly as "The shared client" and "The shared e2e stub" below specify, and the other reuses them unchanged.
 
 The two gates are the files this plan edits: PLAN-43 rewrites every editor's draft recovery and PLAN-44 rewrites Runestone's format handling and import (`.jsonl`), the same `importText` functions this plan feeds.
 
@@ -239,6 +239,47 @@ export function decodeUtf8(bytes: Uint8Array): string;
 export function resetPhrase(rate: RateInfo | null): string;
 ```
 
+### The shared e2e stub: specified here, created by whichever plan lands first
+
+PLAN-46's journey stubs GitHub the same way, under the same independence, so the helper's contract is fixed here too and repeated word for word there. Whichever of 45 and 46 lands first creates `e2e/support/github-stub.ts` and its unit test exactly as below; the other reuses it unchanged.
+
+```ts
+// e2e/support/github-stub.ts
+export interface StubbedRequest {
+  method: string;
+  url: string;
+  /** The request body, or null when there is none. */
+  body: string | null;
+}
+
+export interface StubReply {
+  status?: number; // default 200
+  headers?: Record<string, string>; // merged over the CORS defaults
+  body: string;
+}
+
+/** Return a reply to answer, or undefined to leave the request unhandled. */
+export type StubHandler = (request: StubbedRequest) => StubReply | undefined;
+
+export interface GithubStub {
+  /** Every request the page made to a stubbed host, preflights (`OPTIONS`) included, in order. */
+  requests: StubbedRequest[];
+  /** Requests the handler left unanswered; each was answered 404. */
+  unhandled: StubbedRequest[];
+  /** Fails the test when `unhandled` is not empty; every spec calls it in `afterEach`. */
+  assertNoUnhandled(): void;
+}
+
+/**
+ * Registers page routes (never context routes, so the e2e guard's abort is not
+ * reached) for `api.github.com` and `gist.githubusercontent.com`. Every reply
+ * carries `Access-Control-Allow-Origin: *` and exposes the `X-RateLimit-*` and
+ * `Retry-After` headers; an `OPTIONS` preflight is answered by the stub itself
+ * and recorded, so a test can assert that none happened.
+ */
+export function stubGithub(page: Page, handler: StubHandler): Promise<GithubStub>;
+```
+
 ### Verify first: what GitHub does from a real browser, and what changes if it differs
 
 A spike runs in headless Chromium **and** WebKit from a page on a foreign origin (a localhost origin, and a second host name for the cross-origin case), against the real, anonymous API, on a network whose IP is not this session's (the owner runs it if the implementer's environment cannot reach GitHub anonymously, and the result goes in the PR). It answers six things, and the plan says what each answer changes:
@@ -292,7 +333,7 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
   - [ ] The four guides: a short "Import from a GitHub link" paragraph each. `docs/github-import.md` (what is requested, what GitHub sees, the 60-an-hour limit, ref splitting, troubleshooting). `README.md`'s four editor lines.
   - [ ] At implementation: `context/architecture.md` (a "GitHub from the browser" paragraph), `tech-stack.md` (a row: GitHub's public REST API, no dependency), `project-structure.md` (`core/github/`), `memory/progress.md`, `memory/decisions.md`, and the archive of this plan to `completed/`.
 - [ ] **End to end**
-  - [ ] `e2e/support/github-stub.ts`: `stubGithub(page, handlers)` registers page routes for `https://api.github.com/**` and `https://gist.githubusercontent.com/**`, answers with `Access-Control-Allow-Origin: *` and the exposed rate headers, records every request, and answers an unhandled one `404` and fails the test.
+  - [ ] `e2e/support/github-stub.ts` (create only if absent) exactly as "The shared e2e stub" specifies, with a unit test of the reply defaults, the preflight answer and `assertNoUnhandled`; every GitHub spec calls `assertNoUnhandled()` in `afterEach`.
   - [ ] `e2e/browser/github-import.spec.ts`, declaring `routes('/runestone', '/edda', '/groot', '/atlas')`: each editor imports a file and (Edda) a README; Runestone imports a commented `tsconfig.json` as JSONC; a slashed branch makes two requests; a Gist with several files lets the visitor pick; a rate limit shows the reset time; an unstubbed GitHub call fails the guard; a `?from=` link prefills and makes no request; a saved document ignores it.
   - [ ] `e2e/standalone/standalone.spec.ts`: the same import in each editor from the standalone build, with no hub.
   - [ ] The e2e guard's header comment names the one deliberate exception.
