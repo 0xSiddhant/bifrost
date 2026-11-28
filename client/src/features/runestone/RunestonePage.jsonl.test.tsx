@@ -328,6 +328,80 @@ describe('RunestonePage — JSONL', () => {
     expect(clipboard.copyText).toHaveBeenLastCalledWith('{"id": 5}');
   });
 
+  it('follows a remounted editor after a reload, never the old line', async () => {
+    // A rename moves to the new slug, which reloads the document and remounts
+    // the editor at offset 0; the navigator must not stay on the old line.
+    params.slug = SAVED.slug;
+    wire.fetchRunestone.mockResolvedValue(SAVED);
+    await render();
+    await settle();
+    await goToLine('3');
+    await settle(200);
+    expect(where()).toBe('Line 3 of 3');
+
+    const title = container.querySelector<HTMLInputElement>('input.rune-title');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(title, 'Renamed Log');
+      title?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const renamed = { ...SAVED, name: 'Renamed Log', slug: 'renamed-log-abc123' };
+    wire.updateRunestone.mockResolvedValue(renamed);
+    await click(button('Save'));
+    expect(navigate).toHaveBeenCalledWith('/runestone/renamed-log-abc123', { replace: true });
+    // The route change the real router makes: the page loads the new slug.
+    wire.fetchRunestone.mockResolvedValue(renamed);
+    params.slug = renamed.slug;
+    await render();
+    await settle(400);
+    expect(editorHead()).toBe(0);
+    expect(where()).toBe('Line 1 of 3');
+    await click(button('Copy record'));
+    expect(clipboard.copyText).toHaveBeenLastCalledWith(RECORDS.split('\n')[0]);
+  });
+
+  it('reports the remounted cursor after Tree view in strict JSON too', async () => {
+    const doc = '{"a": {"b": 1}}';
+    await open(doc, 'json');
+    const dom = container.querySelector<HTMLElement>('.cm-editor');
+    const editor = dom ? EditorView.findFromDOM(dom) : null;
+    await act(async () => editor?.dispatch({ selection: { anchor: doc.indexOf('1') } }));
+    await settle(200);
+    const path = () => container.querySelector('.rune-status__path')?.textContent;
+    expect(path()).toBe('a.b');
+    await click(button('Tree'));
+    await click(button('Code'));
+    await settle(200);
+    // The new editor is at 0, and the page says so instead of the old path.
+    expect(editorHead()).toBe(0);
+    expect(path()).toBe('$');
+  });
+
+  it('moves the cursor from the navigator without taking focus from it', async () => {
+    // A second Enter or Space on Next must step again, not type into a record.
+    await open(RECORDS);
+    const next = button('Next line');
+    next.focus();
+    await click(next);
+    await settle(200);
+    expect(editorHead()).toBe(RECORDS.indexOf('\n') + 1);
+    expect(where()).toBe('Line 2 of 3');
+    expect(document.activeElement).toBe(next);
+    expect(editorFocused()).toBe(false);
+    expect((await exported()).text).toBe(RECORDS);
+  });
+
+  it('moves to a line as it is now, not as the last parse saw it', async () => {
+    await open(RECORDS);
+    const dom = container.querySelector<HTMLElement>('.cm-editor');
+    const editor = dom ? EditorView.findFromDOM(dom) : null;
+    // An edit on line 1, then Next before the 300 ms parse catches up.
+    await act(async () => editor?.dispatch({ changes: { from: 1, insert: '"new": 0, ' } }));
+    await click(button('Next line'));
+    const live = editor?.state.doc.toString() ?? '';
+    expect(editorHead()).toBe(live.indexOf('\n') + 1);
+  });
+
   it('shows the current record in Tree view, even beside a broken line', async () => {
     await open(BROKEN);
     await click(button('Tree'));

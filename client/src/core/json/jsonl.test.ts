@@ -11,6 +11,7 @@ import {
   isValidJsonl,
   jsonStats,
   jsonlLineAt,
+  jsonlLineStart,
   jsonlToJsonArray,
   minifyJson,
   minifyJsonl,
@@ -354,4 +355,16 @@ describe('the shared JSONL table (with the server)', () => {
       if (!valid) expect(parseJsonl(text).issues.length).toBeGreaterThan(0);
     });
   }
+});
+
+describe('jsonlLineStart', () => {
+  it('finds a line by counting line breaks, as parseJsonl does', () => {
+    const text = '1\r\n22\n\n4\n';
+    const doc = parseJsonl(text);
+    for (const line of doc.lines) expect(jsonlLineStart(text, line.line)).toBe(line.from);
+    // A final line break opens no line, and there is no line 0.
+    expect(jsonlLineStart(text, 5)).toBeNull();
+    expect(jsonlLineStart(text, 0)).toBeNull();
+    expect(jsonlLineStart('', 1)).toBeNull();
+  });
 });

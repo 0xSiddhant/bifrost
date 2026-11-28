@@ -21,6 +21,7 @@ import {
   isValidJsonl,
   jsonStats,
   jsonlLineAt,
+  jsonlLineStart,
   jsonlToJsonArray,
   minifyJson,
   minifyJsonl,
@@ -345,12 +346,15 @@ export function RunestonePage() {
     return pathAt(debouncedText, Math.min(debouncedCursor, debouncedText.length), format);
   }, [view, empty, debouncedText, debouncedCursor, format]);
 
-  // In Code view the navigator follows the cursor's line.
+  // In Code view the navigator follows the cursor's line. It re-reads it when
+  // another document opens too: the reset to line 1 above must not outlive
+  // Code view, where the cursor (reported again by a remounted editor) is the
+  // truth.
   useEffect(() => {
     if (view !== 'code' || !jsonl) return;
     const line = jsonlLineAt(jsonl, Math.min(debouncedCursor, debouncedText.length));
     if (line) setRecordLine(line.line);
-  }, [view, jsonl, debouncedCursor, debouncedText]);
+  }, [view, jsonl, debouncedCursor, debouncedText, docId, isScratch]);
 
   // The size cap is about the text. A saved document whose text has not
   // changed can still be renamed or switched between JSON and JSONC even past
@@ -627,11 +631,16 @@ export function RunestonePage() {
 
   // A line picked in the navigator: in Code view the cursor moves to it (and
   // the navigator follows the cursor); in Tree view it is the record shown.
+  // The cursor is placed, not focused: focus stays on the navigator, so a
+  // second Enter or Space steps again instead of typing into the record, and a
+  // phone keeps its keyboard down. The line's offset is read from the live
+  // buffer, since an edit in the last 300 ms moved every line after it.
   const goToRecordLine = (target: number) => {
-    const line = jsonl?.lines[target - 1];
-    if (!line) return;
+    if (!jsonl?.lines[target - 1]) return;
     setRecordLine(target);
-    if (view === 'code') editorRef.current?.gotoOffset(line.from);
+    if (view !== 'code') return;
+    const from = jsonlLineStart(text, target);
+    if (from !== null) editorRef.current?.placeCursor(from);
   };
 
   // Back to Code from Tree on JSONL. Tree view unmounted the editor, and the

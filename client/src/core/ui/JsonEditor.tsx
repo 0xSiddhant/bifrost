@@ -119,7 +119,11 @@ export type EditorMode =
 export interface JsonEditorProps {
   value: string;
   onChange?: (value: string) => void;
-  /** Fires on selection movement with the primary cursor's doc offset. */
+  /**
+   * Fires on selection movement with the primary cursor's doc offset, and once
+   * when the editor is created: a remounted editor starts at its own position
+   * (offset 0), which the page's copy must not outlive.
+   */
   onCursor?: (offset: number) => void;
   readOnly?: boolean;
   /** CSS height of the editor box (it scrolls internally). */
@@ -1072,6 +1076,10 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
     });
     const view = new EditorView({ state, parent });
     viewRef.current = view;
+    // A page keeps the cursor it was last told about. A remount (Tree → Code,
+    // a reload after a save or rename) starts this editor at offset 0, so say
+    // so, or the page goes on navigating and copying from the old position.
+    onCursorRef.current?.(view.state.selection.main.head);
     if (highlightsRef.current && highlightsRef.current.length > 0) {
       view.dispatch({ effects: setDiffHighlights.of(highlightsRef.current) });
     }

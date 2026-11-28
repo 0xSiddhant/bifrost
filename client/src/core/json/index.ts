@@ -29,6 +29,7 @@ export {
   formatJsonl,
   isValidJsonl,
   jsonlLineAt,
+  jsonlLineStart,
   jsonlToJsonArray,
   minifyJsonl,
   parseJsonl,

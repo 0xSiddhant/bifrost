@@ -203,6 +203,23 @@ export function jsonlLineAt(doc: JsonlDocument, offset: number): JsonlLine | nul
   return found ?? lines[0] ?? null;
 }
 
+/**
+ * Offset of a physical line's first character in `text` (one-based, LF line
+ * breaks, a final line break opening no line), without parsing anything; null
+ * when the text has fewer lines. For moving to a line in a buffer that may be
+ * newer than the last parse of it.
+ */
+export function jsonlLineStart(text: string, line: number): number | null {
+  if (text.length === 0 || !Number.isSafeInteger(line) || line < 1) return null;
+  let start = 0;
+  for (let number = 1; number < line; number += 1) {
+    const lf = text.indexOf('\n', start);
+    if (lf === -1 || lf + 1 >= text.length) return null;
+    start = lf + 1;
+  }
+  return start;
+}
+
 /** The record text of a valid line, exactly as written; null on an invalid one. */
 export function recordText(text: string, line: JsonlLine): string | null {
   return line.value ? text.slice(line.value.from, line.value.to) : null;
