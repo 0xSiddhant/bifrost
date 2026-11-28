@@ -602,11 +602,16 @@ export function RunestonePage() {
     else fail('Copy was blocked by the browser.');
   };
 
-  // Jump after the editor exists — switching tree→code mounts it on the next render.
-  const [pendingJump, setPendingJump] = useState<number | null>(null);
+  // Jump after the editor exists — switching tree→code mounts it on the next
+  // render. A jump to an error focuses the editor; restoring where the cursor
+  // was does not.
+  const [pendingJump, setPendingJump] = useState<{ offset: number; focus: boolean } | null>(
+    null,
+  );
   useEffect(() => {
     if (view === 'code' && pendingJump !== null) {
-      editorRef.current?.gotoOffset(pendingJump);
+      if (pendingJump.focus) editorRef.current?.gotoOffset(pendingJump.offset);
+      else editorRef.current?.placeCursor(pendingJump.offset);
       setPendingJump(null);
     }
   }, [view, pendingJump]);
@@ -617,7 +622,7 @@ export function RunestonePage() {
       if (line) setRecordLine(line.line);
     }
     setView('code');
-    setPendingJump(issue.offset);
+    setPendingJump({ offset: issue.offset, focus: true });
   };
 
   // A line picked in the navigator: in Code view the cursor moves to it (and
@@ -629,12 +634,17 @@ export function RunestonePage() {
     if (view === 'code') editorRef.current?.gotoOffset(line.from);
   };
 
-  // Back to Code from Tree on JSONL: the cursor goes to the line Tree view
-  // was showing, unless it is already on it.
+  // Back to Code from Tree on JSONL. Tree view unmounted the editor, and the
+  // new one opens at offset 0 while `cursor` still holds the old editor's
+  // position, so the cursor is always put back on the record Tree view was
+  // showing: at its old column when it was on that line, else the line's start.
+  // Otherwise the navigator (and Copy record) would name one line while the
+  // cursor sat on another (Codex on #127).
   const showCode = () => {
     if (view === 'code') return;
-    if (jsonl && currentRecord && jsonlLineAt(jsonl, cursor)?.line !== currentRecord.line) {
-      setPendingJump(currentRecord.from);
+    if (jsonl && currentRecord) {
+      const sameLine = jsonlLineAt(jsonl, cursor)?.line === currentRecord.line;
+      setPendingJump({ offset: sameLine ? cursor : currentRecord.from, focus: false });
     }
     setView('code');
   };

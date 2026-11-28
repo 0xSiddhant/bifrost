@@ -169,6 +169,12 @@ export interface JsonEditorHandle {
   replaceRange(from: number, to: number, insert: string): void;
   /** Move the cursor to a doc offset, scroll it into view, and focus. */
   gotoOffset(offset: number): void;
+  /**
+   * Move the cursor to a doc offset and scroll it into view, without focusing:
+   * restoring a position is not a request to type, and a focused editor raises
+   * a phone's keyboard.
+   */
+  placeCursor(offset: number): void;
   /** Scroll a doc offset into view without stealing focus (pane sync jumps). */
   revealOffset(offset: number): void;
   /** The editor's scrolling element — Variant scroll-locks two panes with it. */
@@ -1178,6 +1184,12 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
         scrollIntoView: true,
       });
       view.focus();
+    },
+    placeCursor(offset: number) {
+      const view = viewRef.current;
+      if (!view) return;
+      const at = Math.min(offset, view.state.doc.length);
+      view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
     },
     revealOffset(offset: number) {
       const view = viewRef.current;

@@ -38,6 +38,7 @@ vi.mock('../../core/saveBlob', () => files);
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn(() => Promise.resolve(true)) }));
 vi.mock('../../core/copy', () => clipboard);
 
+import { EditorView } from '@codemirror/view';
 import { RunestonePage } from './RunestonePage';
 import { putRunestoneSeed } from '../../core/runestoneSeed';
 import { SCRATCH, recordKey } from '../../core/drafts/records';
@@ -281,6 +282,50 @@ describe('RunestonePage — JSONL', () => {
     await click(issue);
     await settle(200);
     expect(where()).toBe('Line 4 of 5 · not a valid record');
+  });
+
+  /** Where the mounted editor's own cursor is: the editor's state, not the page's copy. */
+  const editorHead = () => {
+    const dom = container.querySelector<HTMLElement>('.cm-editor');
+    return dom ? EditorView.findFromDOM(dom)?.state.selection.main.head : undefined;
+  };
+  const editorFocused = () => Boolean(document.activeElement?.closest('.cm-editor'));
+
+  it('puts the cursor back on its record after Tree view, column kept, focus untouched', async () => {
+    // Codex on #127: Tree view unmounts the editor and the new one opens at 0,
+    // so the navigator named line 2 while the cursor sat on line 1.
+    await open(BROKEN);
+    const issue = [...container.querySelectorAll<HTMLButtonElement>('.rune-issues button')].find(
+      (el) => el.textContent?.startsWith('2:7'),
+    );
+    if (!issue) throw new Error('no issue at 2:7');
+    await click(issue);
+    await settle(200);
+    const atIssue = BROKEN.indexOf('2}');
+    expect(editorHead()).toBe(atIssue);
+    expect(where()).toBe('Line 2 of 5 · not a valid record');
+
+    await click(button('Tree'));
+    expect(container.querySelector('.cm-editor')).toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await click(button('Code'));
+    await settle(200);
+    // The same line: the same column, and the editor was not focused for it.
+    expect(editorHead()).toBe(atIssue);
+    expect(editorFocused()).toBe(false);
+    expect(where()).toBe('Line 2 of 5 · not a valid record');
+  });
+
+  it('puts the cursor on the record picked in Tree view', async () => {
+    await open(BROKEN);
+    await click(button('Tree'));
+    await goToLine('5');
+    await click(button('Code'));
+    await settle(200);
+    expect(editorHead()).toBe(BROKEN.lastIndexOf('\n') + 1);
+    expect(where()).toBe('Line 5 of 5');
+    await click(button('Copy record'));
+    expect(clipboard.copyText).toHaveBeenLastCalledWith('{"id": 5}');
   });
 
   it('shows the current record in Tree view, even beside a broken line', async () => {
