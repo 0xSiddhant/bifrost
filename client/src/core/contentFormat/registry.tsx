@@ -1,4 +1,4 @@
-import { parseJsonValue, parseJsonl, recordText, validateJson } from '../json';
+import { isValidJsonl, parseJsonValue, parseJsonl, recordText, validateJson } from '../json';
 import { validateYaml, parseDocuments } from '../yaml';
 import { parseXml } from '../xml';
 import { putAtlasSeed } from '../atlasSeed';
@@ -82,8 +82,11 @@ const jsonlEntry: ContentFormatEntry = {
   route: '/runestone',
   icon: <BracesIcon size={14} />,
   test: (text) => {
+    // The early-exit check first: most text offered here is not JSONL, and a
+    // large file should cost one line to refuse, not a parse of every line.
+    if (!text.includes('\n') || !isValidJsonl(text)) return false;
     const doc = parseJsonl(text);
-    if (doc.lines.length < 2 || doc.issues.length > 0) return false;
+    if (doc.lines.length < 2) return false;
     return doc.lines.some((line) => {
       const record = recordText(text, line);
       return record !== null && (record.startsWith('{') || record.startsWith('['));

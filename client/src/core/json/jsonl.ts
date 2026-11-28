@@ -137,13 +137,11 @@ function checkLine(text: string, line: number, from: number, to: number): JsonlL
   return { line, from, to, value, issue: null };
 }
 
-/** Every physical line of the text, each checked as one record. */
-export function parseJsonl(text: string): JsonlDocument {
-  if (text.length === 0) {
-    return { lines: [], issues: [{ offset: 0, length: 1, message: JSONL_MESSAGES.empty }] };
-  }
-  const lines: JsonlLine[] = [];
-  const issues: JsonIssue[] = [];
+/**
+ * Check each physical line of a non-empty text in order, handing each to
+ * `visit`; stops early when `visit` answers false.
+ */
+function walkLines(text: string, visit: (line: JsonlLine) => boolean): void {
   let start = 0;
   for (let number = 1; ; number += 1) {
     const lf = text.indexOf('\n', start);
@@ -151,19 +149,38 @@ export function parseJsonl(text: string): JsonlDocument {
     // CRLF: the CR belongs to the line break. A CR anywhere else stays in the
     // content, where `checkLine` reports it.
     const to = lf !== -1 && end > start && text.charCodeAt(end - 1) === CR ? end - 1 : end;
-    const line = checkLine(text, number, start, to);
-    lines.push(line);
-    if (line.issue) issues.push(line.issue);
+    if (!visit(checkLine(text, number, start, to))) return;
     // A final line break ends the last record; it does not open another.
-    if (lf === -1 || lf + 1 >= text.length) break;
+    if (lf === -1 || lf + 1 >= text.length) return;
     start = lf + 1;
   }
+}
+
+/** Every physical line of the text, each checked as one record. */
+export function parseJsonl(text: string): JsonlDocument {
+  if (text.length === 0) {
+    return { lines: [], issues: [{ offset: 0, length: 1, message: JSONL_MESSAGES.empty }] };
+  }
+  const lines: JsonlLine[] = [];
+  const issues: JsonIssue[] = [];
+  walkLines(text, (line) => {
+    lines.push(line);
+    if (line.issue) issues.push(line.issue);
+    return true;
+  });
   return { lines, issues };
 }
 
-/** Is the text a valid JSONL document: at least one line, every line a record? */
+/**
+ * Is the text a valid JSONL document: at least one line, every line a record?
+ * Stops at the first invalid line, so asking it of a large document that is
+ * not JSONL (the JSON mode hint, content detection) costs one line, not all.
+ */
 export function isValidJsonl(text: string): boolean {
-  return parseJsonl(text).issues.length === 0;
+  if (text.length === 0) return false;
+  let valid = true;
+  walkLines(text, (line) => (valid = line.issue === null));
+  return valid;
 }
 
 /** The line holding `offset` (a line break belongs to the line it ends); null when there is none. */
