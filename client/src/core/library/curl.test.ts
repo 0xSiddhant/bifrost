@@ -64,6 +64,10 @@ describe('buildCurlCommand', () => {
     );
     // A row from a hub before PLAN-42 carries no format: strict JSON.
     expect(buildCurlCommand(runestone, item, origin)).toContain("'Accept: application/json'");
+    // JSON Lines (PLAN-44): the type the raw URL serves it as.
+    expect(buildCurlCommand(runestone, { ...item, format: 'jsonl' }, origin)).toBe(
+      "curl -sS -H 'Accept: application/jsonl' 'http://bifrost.local:4646/runestone/api/v1/beta-config-aaa111'",
+    );
   });
 
   it('keeps one media type for a kind without per-row formats', () => {

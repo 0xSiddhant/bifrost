@@ -72,6 +72,25 @@ describe('resolveDocument media types', () => {
     expect(document).toMatchObject({ kind: 'runestone', body });
   });
 
+  it('accepts a JSONL runestone, served as application/jsonl (PLAN-44)', async () => {
+    const body = '{"event": "start"}\n{"event": "stop"}\n';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/v1/health')) return Promise.resolve(Response.json({ ok: true }));
+        return Promise.resolve(
+          new Response(body, {
+            status: 200,
+            headers: { 'content-type': 'application/jsonl; charset=utf-8' },
+          }),
+        );
+      }),
+    );
+    const document = await resolveDocument(client(), 'events-a1b2c3', 'runestone');
+    expect(document).toMatchObject({ kind: 'runestone', body });
+  });
+
   it('still refuses the SPA shell and look-alike media types', async () => {
     for (const type of ['text/html; charset=utf-8', 'application/json-patch+json']) {
       vi.stubGlobal(
