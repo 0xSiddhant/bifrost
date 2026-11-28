@@ -4446,13 +4446,14 @@
             "schema": {
               "enum": [
                 "json",
-                "jsonc"
+                "jsonc",
+                "jsonl"
               ]
             },
             "in": "query",
             "name": "format",
             "required": false,
-            "description": "Only documents in this format; absent lists both"
+            "description": "Only documents in this format; absent lists every format"
           },
           {
             "schema": {
@@ -4561,9 +4562,10 @@
                           "format": {
                             "enum": [
                               "json",
-                              "jsonc"
+                              "jsonc",
+                              "jsonl"
                             ],
-                            "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                            "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                           }
                         }
                       }
@@ -4625,9 +4627,10 @@
                               "format": {
                                 "enum": [
                                   "json",
-                                  "jsonc"
+                                  "jsonc",
+                                  "jsonl"
                                 ],
-                                "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                                "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                               }
                             }
                           }
@@ -4746,7 +4749,8 @@
                   "format": {
                     "enum": [
                       "json",
-                      "jsonc"
+                      "jsonc",
+                      "jsonl"
                     ],
                     "description": "Absent means `json`; the content is validated in it"
                   }
@@ -4810,9 +4814,10 @@
                     "format": {
                       "enum": [
                         "json",
-                        "jsonc"
+                        "jsonc",
+                        "jsonl"
                       ],
-                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }
@@ -4954,7 +4959,7 @@
         "tags": [
           "runestone"
         ],
-        "description": "Outside `/api/` on purpose, with CORS open: a saved document doubles as a stable URL for other tools. Served as `application/json` for a strict JSON document and `application/jsonc` for a JSONC one, except to a browser navigation (an `Accept` naming `text/html` but not `application/jsonc`), which gets the JSONC as `text/plain` to show rather than download.",
+        "description": "Outside `/api/` on purpose, with CORS open: a saved document doubles as a stable URL for other tools. Served as `application/json` for a strict JSON document, `application/jsonc` for a JSONC one and `application/jsonl` for a JSON Lines one (Bifrost's name for it, not an IANA-registered type), except to a browser navigation (an `Accept` naming `text/html` but not the document's own type), which gets JSONC or JSONL as `text/plain` to show rather than download.",
         "parameters": [
           {
             "schema": {
@@ -4969,7 +4974,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The stored text, byte for byte: `application/json` for a strict JSON document, `application/jsonc` for a JSONC one (`text/plain` to a browser navigation)",
+            "description": "The stored text, byte for byte: `application/json` for a strict JSON document, `application/jsonc` for a JSONC one, `application/jsonl` for a JSON Lines one (either of the last two as `text/plain` to a browser navigation)",
             "headers": {
               "access-control-allow-origin": {
                 "schema": {
@@ -4995,10 +5000,17 @@
                 },
                 "example": "{\n  // where the bridge listens\n  \"port\": 4646,\n}\n"
               },
+              "application/jsonl": {
+                "schema": {
+                  "type": "string",
+                  "description": "One strict JSON value per line, as written"
+                },
+                "example": "{\"device\": \"iPad\", \"seen\": 1795426357362}\n{\"device\": \"MacBook\", \"seen\": 1795426360000}\n"
+              },
               "text/plain": {
                 "schema": {
                   "type": "string",
-                  "description": "A JSONC document, to a browser navigation, so it shows inline"
+                  "description": "A JSONC or JSONL document, to a browser navigation, so it shows inline"
                 }
               }
             }
@@ -5163,9 +5175,10 @@
                     "format": {
                       "enum": [
                         "json",
-                        "jsonc"
+                        "jsonc",
+                        "jsonl"
                       ],
-                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }
@@ -5278,7 +5291,8 @@
                   "format": {
                     "enum": [
                       "json",
-                      "jsonc"
+                      "jsonc",
+                      "jsonl"
                     ],
                     "description": "Absent keeps the stored format; the content is validated in the new one"
                   }
@@ -5355,9 +5369,10 @@
                     "format": {
                       "enum": [
                         "json",
-                        "jsonc"
+                        "jsonc",
+                        "jsonl"
                       ],
-                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }

@@ -151,6 +151,26 @@ describe('VariantPage — per-tab drafts', () => {
     expect(editors()[0]).toBe('{"from":"link"}');
   });
 
+  it('refuses a JSONL runestone its address names, with the reason, and loads nothing (PLAN-44)', async () => {
+    keep({ ...KEPT, mode: 'json', json: { ...KEPT.json, left: pane('', 'Original') } });
+    search.params = new URLSearchParams({ left: 'events-abc123' });
+    wire.fetchRunestone.mockResolvedValue({
+      id: 'r2',
+      name: 'Events',
+      slug: 'events-abc123',
+      content: '{"a":1}\n{"b":2}\n',
+      format: 'jsonl',
+    });
+    await render();
+    await settle();
+    // Nothing loaded: the pane shows only its placeholder.
+    expect(editors()[0]).not.toContain('{"a":1}');
+    expect(editors()[0]).toContain('Paste, type, import');
+    expect(container.textContent).toContain(
+      '“Events” is JSONL. JSONL holds one value per line; Variant compares one JSON value per side.',
+    );
+  });
+
   it('drops its record when every pane is emptied', async () => {
     keep({
       ...KEPT,

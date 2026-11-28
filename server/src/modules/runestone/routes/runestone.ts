@@ -9,7 +9,7 @@ import {
   redirect,
 } from '../../../core/http/schemas.js';
 import { documentListPageSchema, pagedQueryProperties } from '../../../core/paging.js';
-import { rawMediaType } from '../format.js';
+import { RUNESTONE_FORMATS, rawMediaType } from '../format.js';
 import type { RunestoneFormat } from '../ports.js';
 import type {
   DeleteRunestoneUseCase,
@@ -29,10 +29,11 @@ export interface RunestoneRoutesDeps {
 }
 
 const formatSchema = {
-  enum: ['json', 'jsonc'],
+  enum: [...RUNESTONE_FORMATS],
   description:
     '`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas ' +
-    '(and nothing else from JSON5)',
+    '(and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, ' +
+    'lines ending in LF or CRLF, no blank lines',
 } as const;
 
 const listQuerySchema = {
@@ -41,7 +42,10 @@ const listQuerySchema = {
   properties: {
     q: { type: 'string', maxLength: 120 },
     author: { type: 'string', maxLength: 64 },
-    format: { ...formatSchema, description: 'Only documents in this format; absent lists both' },
+    format: {
+      ...formatSchema,
+      description: 'Only documents in this format; absent lists every format',
+    },
     sort: { enum: ['name', 'created', 'modified', 'size'] },
     order: { enum: ['asc', 'desc'] },
     limit: { type: 'integer', minimum: 1, maximum: 500 },
@@ -224,17 +228,19 @@ export function registerRunestoneRoutes(app: FastifyInstance, deps: RunestoneRou
         summary: 'The raw document text, as a public data URL',
         description:
           'Outside `/api/` on purpose, with CORS open: a saved document doubles as a stable URL ' +
-          'for other tools. Served as `application/json` for a strict JSON document and ' +
-          '`application/jsonc` for a JSONC one, except to a browser navigation (an `Accept` ' +
-          'naming `text/html` but not `application/jsonc`), which gets the JSONC as ' +
-          '`text/plain` to show rather than download.',
+          'for other tools. Served as `application/json` for a strict JSON document, ' +
+          '`application/jsonc` for a JSONC one and `application/jsonl` for a JSON Lines one ' +
+          "(Bifrost's name for it, not an IANA-registered type), except to a browser navigation " +
+          "(an `Accept` naming `text/html` but not the document's own type), which gets JSONC " +
+          'or JSONL as `text/plain` to show rather than download.',
         operationId: 'getRunestoneRaw',
         params: slugParamsSchema,
         response: {
           200: {
             description:
               'The stored text, byte for byte: `application/json` for a strict JSON document, ' +
-              '`application/jsonc` for a JSONC one (`text/plain` to a browser navigation)',
+              '`application/jsonc` for a JSONC one, `application/jsonl` for a JSON Lines one ' +
+              '(either of the last two as `text/plain` to a browser navigation)',
             content: {
               ...rawBody('application/json', '').content,
               'application/jsonc': {
@@ -243,10 +249,17 @@ export function registerRunestoneRoutes(app: FastifyInstance, deps: RunestoneRou
                   description: 'JSON with comments and trailing commas, as written',
                 },
               },
+              'application/jsonl': {
+                schema: {
+                  type: 'string',
+                  description: 'One strict JSON value per line, as written',
+                },
+              },
               'text/plain': {
                 schema: {
                   type: 'string',
-                  description: 'A JSONC document, to a browser navigation, so it shows inline',
+                  description:
+                    'A JSONC or JSONL document, to a browser navigation, so it shows inline',
                 },
               },
             },
@@ -270,7 +283,7 @@ export function registerRunestoneRoutes(app: FastifyInstance, deps: RunestoneRou
       // number precision survive exactly as carved. The media type follows the
       // document's format, so a strict JSON consumer can tell a JSONC one.
       const mediaType = rawMediaType(record.format, request.headers.accept);
-      if (record.format === 'jsonc') {
+      if (record.format !== 'json') {
         // The type depends on Accept, so a cache must key on it; and a page
         // shown as text must stay text.
         reply.header('vary', 'Accept');

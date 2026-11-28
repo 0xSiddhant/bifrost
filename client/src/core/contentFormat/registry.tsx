@@ -1,4 +1,4 @@
-import { parseJsonValue, validateJson } from '../json';
+import { isValidJsonl, parseJsonValue, parseJsonl, recordText, validateJson } from '../json';
 import { validateYaml, parseDocuments } from '../yaml';
 import { parseXml } from '../xml';
 import { putAtlasSeed } from '../atlasSeed';
@@ -64,6 +64,37 @@ const jsoncEntry: ContentFormatEntry = {
   seed: (text) => putRunestoneSeed({ title: '', text, format: 'jsonc' }),
 };
 
+/**
+ * JSON Lines (PLAN-44): only text that is unmistakably several records. One
+ * record is indistinguishable from JSON by content alone, and JSON is checked
+ * first, so a single-line document stays JSON here; Runestone's importer is
+ * what reads a `.jsonl` filename. Two or more lines, each a strict JSON value
+ * (a final line break allowed, a blank line not), at least one of them an
+ * object or array: a column of bare numbers or words is nothing to open, for
+ * the reason a bare JSON scalar is not. Checked before YAML, which reads a
+ * flow mapping per line as a YAML error or something else entirely.
+ */
+const jsonlEntry: ContentFormatEntry = {
+  kind: 'jsonl',
+  label: 'JSONL',
+  toolName: 'Runestone',
+  module: 'runestone',
+  route: '/runestone',
+  icon: <BracesIcon size={14} />,
+  test: (text) => {
+    // The early-exit check first: most text offered here is not JSONL, and a
+    // large file should cost one line to refuse, not a parse of every line.
+    if (!text.includes('\n') || !isValidJsonl(text)) return false;
+    const doc = parseJsonl(text);
+    if (doc.lines.length < 2) return false;
+    return doc.lines.some((line) => {
+      const record = recordText(text, line);
+      return record !== null && (record.startsWith('{') || record.startsWith('['));
+    });
+  },
+  seed: (text) => putRunestoneSeed({ title: '', text, format: 'jsonl' }),
+};
+
 const xmlEntry: ContentFormatEntry = {
   kind: 'xml',
   label: 'XML',
@@ -119,7 +150,8 @@ const markdownEntry: ContentFormatEntry = {
  *
  * - JSON is valid YAML 1.2, so JSON-shaped content passes the YAML test too.
  *   Checking JSON first offers it to Runestone (the specific, correct read),
- *   and JSONC (PLAN-42) right after it, for the same reason.
+ *   and JSONC (PLAN-42) and JSONL (PLAN-44) right after it, for the same
+ *   reason. JSONL comes after JSON because one record is also one JSON value.
  * - A Markdown document of nothing but a heading and a bullet list is *also* a
  *   valid YAML sequence with a comment on top, so it is offered to Groot. Real
  *   Markdown reaches its own entry anyway: a prose paragraph makes the YAML
@@ -129,6 +161,7 @@ const markdownEntry: ContentFormatEntry = {
 export const CONTENT_FORMATS: readonly ContentFormatEntry[] = [
   jsonEntry,
   jsoncEntry,
+  jsonlEntry,
   xmlEntry,
   yamlEntry,
   markdownEntry,

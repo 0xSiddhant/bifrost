@@ -108,6 +108,11 @@ export class Spec {
    * Why a response does not meet its operation's description, or null. The
    * status must be one the operation lists; a JSON body must validate against
    * that status's schema. HEAD carries no body to check.
+   *
+   * A status may declare more than one media type (the raw Runestone URL sends
+   * `application/json`, `application/jsonc`, `application/jsonl` or
+   * `text/plain`, PLAN-42 and PLAN-44): a response in any declared non-JSON
+   * type is raw text with nothing to parse, and only a JSON one is validated.
    */
   check(
     op: Operation,
@@ -122,8 +127,11 @@ export class Spec {
     }
     const schema = entry.content?.['application/json']?.schema;
     if (!schema || method === 'HEAD') return null;
+    const media = (contentType.split(';')[0] ?? '').trim().toLowerCase();
+    if (media !== 'application/json' && entry.content && media in entry.content) return null;
     if (!/^application\/json\b/.test(contentType)) {
-      return `declared application/json, got ${contentType || 'no content-type'}`;
+      const declared = Object.keys(entry.content ?? {}).join(', ');
+      return `declared ${declared}, got ${contentType || 'no content-type'}`;
     }
     let parsed: unknown;
     try {

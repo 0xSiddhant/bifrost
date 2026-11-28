@@ -13,6 +13,20 @@ describe('Spec', () => {
         },
       },
       '/go/{slug}': { get: { operationId: 'go', responses: { 302: {}, 400: {} } } },
+      '/raw/{slug}': {
+        get: {
+          operationId: 'getRaw',
+          responses: {
+            200: {
+              content: {
+                'application/json': { schema: { type: 'object' } },
+                'application/jsonl': { schema: { type: 'string' } },
+                'text/plain': { schema: { type: 'string' } },
+              },
+            },
+          },
+        },
+      },
       '/api/x': {
         get: {
           operationId: 'getX',
@@ -48,6 +62,19 @@ describe('Spec', () => {
     expect(spec.check(op, 'GET', 500, 'application/json', '{}')).toContain('500 is not declared');
     expect(spec.check(op, 'GET', 200, 'text/html', '<p>')).toContain('declared application/json');
     expect(spec.check(op, 'HEAD', 200, '', '')).toBeNull();
+  });
+
+  it('accepts any media type a status declares, and validates only a JSON body', () => {
+    const op = spec.byId('getRaw');
+    expect(spec.check(op, 'GET', 200, 'application/jsonl; charset=utf-8', '1\n2\n')).toBeNull();
+    expect(spec.check(op, 'GET', 200, 'text/plain; charset=utf-8', 'anything')).toBeNull();
+    expect(spec.check(op, 'GET', 200, 'application/json', '{}')).toBeNull();
+    // JSON is still parsed and checked against its schema.
+    expect(spec.check(op, 'GET', 200, 'application/json', '[1]')).toContain('does not match');
+    // A type the status does not declare is still a contract break.
+    expect(spec.check(op, 'GET', 200, 'application/jsonc', '{}')).toBe(
+      'declared application/json, application/jsonl, text/plain, got application/jsonc',
+    );
   });
 
   it('counts a redirect as success only for an operation that declares no 2xx', () => {

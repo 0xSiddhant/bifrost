@@ -31,7 +31,7 @@ import {
 import { exportJsonPatch, exportUnifiedDiff } from './export';
 import { jumpTargetFor, recordsToHighlights } from './highlights';
 import { crossPaneOffset } from './search';
-import { LibraryPicker } from './LibraryPicker';
+import { JSONL_REASON, LibraryPicker } from './LibraryPicker';
 import { OptionsPopover } from './OptionsPopover';
 import { ResultsDrawer } from './ResultsDrawer';
 import { hasActiveNormalization } from '../../core/textNormalize';
@@ -297,6 +297,16 @@ function VariantWorkbench() {
               ...pane,
               slugError: `No runestone answers to “${slug}” — it was never carved, or has crumbled.`,
             }),
+            'json',
+          );
+          return null;
+        }
+        // A JSON Lines runestone (PLAN-44) is refused here as the picker
+        // refuses it, rather than loaded and called invalid JSON.
+        if (doc.format === 'jsonl') {
+          setPane(
+            side,
+            (pane) => ({ ...pane, slugError: `“${doc.name}” is JSONL. ${JSONL_REASON}.` }),
             'json',
           );
           return null;

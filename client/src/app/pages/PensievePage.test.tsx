@@ -387,6 +387,92 @@ describe('PensievePage', () => {
     });
   });
 
+  describe('JSON Lines runestones (PLAN-44)', () => {
+    beforeEach(() => {
+      mocks.pageSize = 2;
+      mocks.data = {
+        runestone: [
+          summary('r1', 'Beta config', 50),
+          { ...summary('r2', 'Gamma events', 60), format: 'jsonl' },
+          { ...summary('r3', 'Delta settings', 40), format: 'jsonc' },
+          { ...summary('r4', 'Zeta events', 30), format: 'jsonl' },
+          { ...summary('r5', 'Eta events', 20), format: 'jsonl' },
+        ],
+        edda: [summary('e1', 'Alpha notes', 70)],
+      };
+    });
+
+    const formatChip = (label: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>('.lib-chips--formats .lib-chip')].find(
+        (node) => node.textContent?.trim() === label,
+      );
+    const badges = () =>
+      [...container.querySelectorAll('.lib-row')].map((row) => [
+        row.querySelector('.lib-row__name')?.textContent,
+        row.querySelector('.lib-badge__label')?.textContent,
+      ]);
+
+    it('badges a JSONL runestone inside the one Runestone kind', async () => {
+      await open('/pensieve?type=runestone');
+      expect(badges()).toEqual([
+        ['Gamma events', 'JSONL'],
+        ['Beta config', 'JSON'],
+      ]);
+      // A format of one kind, not a kind: no JSONL type chip.
+      const typeChips = [
+        ...container.querySelectorAll('.lib-chips:not(.lib-chips--formats) .lib-chip'),
+      ].map((node) => node.textContent?.trim());
+      expect(typeChips).toContain('JSON');
+      expect(typeChips).not.toContain('JSONL');
+      expect(
+        [...container.querySelectorAll('.lib-chips--formats .lib-chip')].map((node) =>
+          node.textContent?.trim(),
+        ),
+      ).toEqual(['Any format', 'JSON', 'JSONC', 'JSONL']);
+    });
+
+    it('filters JSONL on the server through the URL, with its total and a page reset', async () => {
+      await open('/pensieve?type=runestone&page=2');
+      await act(async () => formatChip('JSONL')?.click());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      expect(location).toBe('/pensieve?type=runestone&format=jsonl');
+      expect(mocks.calls.at(-1)).toMatchObject({ kind: 'runestone', query: { format: 'jsonl' } });
+      expect(rowNames()).toEqual(['Gamma events', 'Zeta events']);
+      // The server's total under the filter, not the page's own count.
+      expect(container.textContent).toContain('Showing 1–2 of 3');
+
+      // Search narrows inside the format.
+      act(() => type('eta'));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      expect(mocks.calls.at(-1)?.query).toMatchObject({ q: 'eta', format: 'jsonl' });
+      expect(rowNames()).toEqual(['Zeta events', 'Eta events']);
+    });
+
+    it('keeps the JSONL filter on a live refresh, and drops it with the kind', async () => {
+      await open('/pensieve?type=runestone&format=jsonl');
+      mocks.data.runestone.push({ ...summary('r6', 'Theta events', 90), format: 'jsonl' });
+      mocks.calls = [];
+      await act(async () => {
+        emit('runestone.saved', { runestone: { id: 'r6' } });
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      expect(rowNames()).toEqual(['Theta events', 'Gamma events']);
+      expect(mocks.calls.every((call) => call.query.format === 'jsonl')).toBe(true);
+
+      await act(async () => chip('All')?.click());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      expect(location).toBe('/pensieve');
+      expect(mocks.calls.at(-1)?.query.format).toBeUndefined();
+      expect(rowNames()).toEqual(['Theta events', 'Alpha notes']);
+    });
+  });
+
   it('confirms before deleting, and does not fire when refused', async () => {
     await open();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);

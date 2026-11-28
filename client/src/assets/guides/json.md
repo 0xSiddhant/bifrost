@@ -30,6 +30,7 @@ That's the whole type system. No `undefined`, no functions, no `Date`, no `NaN`/
 - Quoting a boolean or number by accident — `"true"` and `"42"` are strings, not the values `true` and `42`.
 - Assuming key order is preserved. It usually is, in practice, in every mainstream implementation — but nothing in the spec actually guarantees it, so don't build logic that depends on it.
 - Assuming a plain JSON parser will read a JSONC or JSON5 file. They are different, deliberately relaxed formats, not JSON with extra tolerance built in.
+- Assuming a JSON parser will read a JSONL file whole. It holds many documents, one per line; a parser reads them a line at a time.
 
 ## JSONC — JSON with comments
 
@@ -51,6 +52,29 @@ Everything else is still JSON's rule. **JSON5 is not JSONC**: unquoted keys, sin
 - **Copy as strict JSON** copies the document without its comments and trailing commas, every value exactly as written, and leaves the editor alone. Use it for a tool that only reads JSON.
 - **Tree view, paths and Copy as JS** read the values and ignore the comments.
 - **Variant** compares JSONC by value: a change that only touches comments is no difference at all.
+
+## JSONL — JSON Lines
+
+JSON Lines (`.jsonl`) is a log or data-export format: **one JSON value per line**, each line a complete, strict JSON document of its own. It is what tools append to, one record at a time, and what streams can read without holding the whole file.
+
+- **A record is any JSON value** — usually an object, but an array, string, number, `true`, `false` or `null` on a line is a record too. An array on one line is one record, not a list of records.
+- **One line, one record.** A value cannot span two lines, so there is no pretty-printing inside a record. A `\n` written inside a string is just two characters of text; a real line break inside a string ends the line, and breaks the record.
+- **Strict JSON on every line**: no comments, no trailing commas, nothing from JSON5. JSONL is not JSONC.
+- **Lines end with LF or CRLF.** A lone carriage return is not a line break. One line break after the last record is normal and does not start another one; a second one leaves a blank line.
+- **A blank line is an error**, not something to skip — skipping it would shift every line number after it. A whitespace-only line counts as blank. An empty document has no records and is an error too.
+- **UTF-8, without a byte-order mark.**
+
+### JSONL in Runestone
+
+- **Choose JSONL** on the format switch, or import or drop a `.jsonl` file: it opens as JSONL even when it holds a single record. Strict JSON that only fails because it has several values, one per line, says so in the status line, with a switch to JSONL.
+- **Every line is checked on its own.** Each invalid line is listed with its line and column; a click jumps there. The document cannot be saved until every line is a valid record.
+- **The Record Navigator** sits under the toolbar: the current line (it follows the cursor in Code view), the valid and invalid counts, previous and next, and a line number to go to. It counts physical lines, so a blank or broken line is still a line you can reach. **Copy record** copies the current line's record exactly as written.
+- **Tree view shows one record** — the navigator's current line — so a valid record can be explored while another line is broken.
+- **Format, Minify and Sort keys work record by record**, each on its own line, with every number and string kept exactly as written; records and array elements keep their order. If any line is invalid, nothing is changed.
+- **Copy as JSON array** copies every record, as written, as one JSON array, for a tool that wants a single document. The editor stays JSONL.
+- **Unescape and Copy as JS are off in JSONL** — each works on one document, and JSONL has one per line. Pressing either says so.
+- **Saving keeps the format**: a **JSONL** badge and filter in the Pensieve, and the raw URL serves the text as `application/jsonl` (a name Bifrost uses; it is not an officially registered type), or as `text/plain` to a browser that opens the link.
+- **Folding** has nothing to fold, since every record is one line.
 
 ## Examples
 
@@ -84,4 +108,12 @@ A settings file in JSONC:
     "atlas", // trailing commas are fine in JSONC
   ],
 }
+```
+
+An event log in JSONL — three records, one per line:
+
+```jsonl
+{"event": "login", "device": "iPad", "at": 1795426357362}
+{"event": "upload", "file": "notes.md", "bytes": 2048}
+{"event": "logout", "device": "iPad", "at": 1795426360000}
 ```

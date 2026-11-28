@@ -12,32 +12,45 @@ import { sortKeysDeep } from './sortKeys';
  * output and answers `null` rather than return something it cannot vouch for.
  */
 
-/** The two document formats a Runestone can be in. */
-export type JsonFormat = 'json' | 'jsonc';
+/**
+ * The document formats a Runestone can be in: strict JSON, JSONC (PLAN-42)
+ * and JSON Lines (PLAN-44), one strict JSON value per line (`jsonl.ts`).
+ */
+export type JsonFormat = 'json' | 'jsonc' | 'jsonl';
 
-export const JSON_FORMATS: readonly JsonFormat[] = ['json', 'jsonc'];
+export const JSON_FORMATS: readonly JsonFormat[] = ['json', 'jsonc', 'jsonl'];
 
-/** The file extension and media type each format imports and exports as. */
+/**
+ * The file extension and media type each format imports and exports as.
+ * `application/jsonl` is the type Bifrost serves and asks for; it is not an
+ * IANA-registered one.
+ */
 export const FORMAT_FILE: Record<
   JsonFormat,
   { extension: string; mimeType: string; label: string }
 > = {
   json: { extension: '.json', mimeType: 'application/json', label: 'JSON' },
   jsonc: { extension: '.jsonc', mimeType: 'application/jsonc', label: 'JSONC' },
+  jsonl: { extension: '.jsonl', mimeType: 'application/jsonl', label: 'JSONL' },
 };
 
 /** A stored or requested format, read defensively: anything unknown is JSON. */
 export function asJsonFormat(value: unknown): JsonFormat {
-  return value === 'jsonc' ? 'jsonc' : 'json';
+  return value === 'jsonc' || value === 'jsonl' ? value : 'json';
 }
 
-/** jsonc-parser's options for each format. Strict JSON: comments and trailing commas are errors. */
+/**
+ * jsonc-parser's options for each format. Strict JSON: comments and trailing
+ * commas are errors. A JSONL record is strict JSON, one line at a time — never
+ * the whole document, which has no single root (`jsonl.ts`).
+ */
 export const PARSE_OPTIONS: Record<
   JsonFormat,
   { disallowComments: boolean; allowTrailingComma: boolean; allowEmptyContent: boolean }
 > = {
   json: { disallowComments: true, allowTrailingComma: false, allowEmptyContent: false },
   jsonc: { disallowComments: false, allowTrailingComma: true, allowEmptyContent: false },
+  jsonl: { disallowComments: true, allowTrailingComma: false, allowEmptyContent: false },
 };
 
 // jsonc-parser publishes SyntaxKind/ScanError as ambient const enums, which

@@ -15,7 +15,14 @@ import { BracesIcon, SearchIcon } from '../../core/ui/icons';
  * Per-pane runestone picker (PLAN-08): load a saved document from the Pensieve into
  * a compare pane. Read-only against the runestone API — saving stays on the
  * Runestone page.
+ *
+ * Variant compares one JSON or JSONC value per side. A JSON Lines runestone
+ * (PLAN-44) holds one per line, so it is listed — it is in the Pensieve, and
+ * hiding it would look like a lost document — but cannot be picked.
  */
+
+/** Why a JSONL runestone cannot be loaded into a compare pane (the picker and `?left=`/`?right=`). */
+export const JSONL_REASON = 'JSONL holds one value per line; Variant compares one JSON value per side';
 
 interface LibraryPickerProps {
   open: boolean;
@@ -58,6 +65,7 @@ export function LibraryPicker({ open, side, onPick, onClose }: LibraryPickerProp
   }, [docs, query]);
 
   const pick = async (summary: RunestoneSummary) => {
+    if (summary.format === 'jsonl') return;
     setBusySlug(summary.slug);
     try {
       const doc = await fetchRunestone(summary.slug);
@@ -102,7 +110,8 @@ export function LibraryPicker({ open, side, onPick, onClose }: LibraryPickerProp
               <li key={doc.id}>
                 <button
                   type="button"
-                  disabled={busySlug !== null}
+                  disabled={busySlug !== null || doc.format === 'jsonl'}
+                  title={doc.format === 'jsonl' ? JSONL_REASON : undefined}
                   onClick={() => void pick(doc)}
                 >
                   <span className="variant-picker__name">{doc.name}</span>
@@ -111,6 +120,7 @@ export function LibraryPicker({ open, side, onPick, onClose }: LibraryPickerProp
                     {' · '}
                     {formatBytes(doc.sizeBytes)} · {formatTimeAgo(doc.modifiedAt)}
                     {doc.format === 'jsonc' && ' · JSONC'}
+                    {doc.format === 'jsonl' && ` · JSONL — ${JSONL_REASON}`}
                     {busySlug === doc.slug && ' · loading…'}
                   </span>
                 </button>

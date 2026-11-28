@@ -79,6 +79,11 @@ Add a line only for a decision a future change could plausibly undo without know
 - **2026-11-21** — JSONC is an opt-in format per Runestone document (comments and trailing commas only); strict JSON stays the default. JSON and JSONC are one kind with a format column. *Why:* JSONC is an editor mode, not JSON5.
 - **2026-11-23** — JSONC transforms are comment-safe or refused: the key sort re-renders from source slices and checks its own output. *Why:* never drop a comment silently.
 - **2026-11-24** — JSONL (PLAN-44) is a third Runestone format: any strict JSON value per line, blank lines invalid. *Why:* the standard allows any value; skipping blanks would shift line numbers.
+- **2026-11-28** — JSONL needs no migration: SQLite stores Drizzle's text enum with no CHECK constraint, and drizzle-kit found no change (the plan expected one). *Why:* an empty migration adds a journal entry and nothing else; `migrations.test.ts` proves upgraded and fresh tables match.
+- **2026-11-28** — JSONL's editor mode is a local `StreamLanguage` line tokenizer; lint is `core/json`'s per-line check, and a bracket match on another line is drawn as unmatched. *Why:* the PLAN-44 spike (`jsonl-mode.test.ts`): lang-json and lang-jsonc have one root, error-recover every record after the first and fold an unclosed record's next lines into it; no second JSON parser.
+- **2026-11-28** — A `.jsonl` import is read from its bytes: bytes that are not UTF-8, or a CR not followed by LF, refuse the import; a BOM is kept and reported. On a line, an encoding problem (bare CR, BOM, unpaired surrogate) is reported before a syntax error. *Why:* `File.text()` hides the first two and CodeMirror turns a bare CR into a line break, which would move record boundaries silently.
+- **2026-11-28** — Content detection (Brotli's hand-off) offers JSONL only for two or more strict records with an object or array among them, after JSON and JSONC, before YAML. *Why:* one record is also one JSON value, and a column of scalars is nothing to open.
+- **2026-11-28** — Variant compares JSON and JSONC only: its picker lists a JSONL runestone, disabled, with the reason. *Why:* JSONL compare is out of PLAN-44; hiding the row would look like a lost document.
 
 ## Drafts (PLAN-43)
 
@@ -106,6 +111,7 @@ Add a line only for a decision a future change could plausibly undo without know
 - **2026-11-27** — Three failing tests removed at the owner's call, their coverage dropped: the downloads watcher's new-folder rescan case, the CLI's Portkey/Go lifecycle case and its push/pull terminal-vs-pipe case. *Why:* owner chose removal over investigation.
 - **2026-11-27** — WebKit journeys are not run in CI; `./bifrost test e2e webkit` runs them by hand before a release, beside a real iPhone or iPad (owner). Chromium mobile uses an iPhone 14's 390×664. *Why:* CI's GPU-less WebKit failed journeys for reasons a real iPhone does not have; the iPhone size keeps phone layout on every PR.
 - **2026-11-27** — CI skips every build and test job when a change is documentation only, and splits unit tests over two machines, the Chromium journeys over four shards and the Docker images over three jobs (owner). `scripts/ci-changes.sh` decides: Markdown is docs except under `client/src/`, `cli/man/` and `CHANGELOG.md` (all used by the build or the server); a rename counts its old path; only an explicit `code=false` skips a job, so a failed or empty check runs everything. *Why:* no CI minutes for Markdown, never a green run that tested nothing; the slowest job drops from about 4 minutes to 2–3.
+- **2026-11-28** — What a JSONL document may hold is one table, `client/src/core/json/jsonl.cases.json`, run by the client's and the server's tests. *Why:* the editor must never offer a save the hub refuses, and the two validators are separate code.
 
 ## Operations and process
 

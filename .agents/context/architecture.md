@@ -26,7 +26,7 @@ Two Node/Fastify processes, one address (PLAN-36). The **web host** (`web/`) lis
 | `qr-tool` | QR generator and server-URL QR (Sigil) | both |
 | `presence` | Connected devices (Wardens), character aliases | local |
 | `audit-log` | Activity log, an event-bus subscriber | local |
-| `runestone` | JSON/JSONC editor and saved documents | both |
+| `runestone` | JSON, JSONC and JSON Lines editor and saved documents | both |
 | `edda` | Markdown editor, preview, saved documents, public pages | both |
 | `groot` | YAML editor and saved documents; the server never parses YAML | both |
 | `atlas` | XML editor with a plist table; the server never parses XML | both |
@@ -112,7 +112,7 @@ Unsaved work in Runestone, Edda, Groot, Atlas and Variant stays in this browser,
 
 - **Upload:** multipart streams to `storage/tmp/` → validated (size, sanitized name, extension blocklist) → linked into `storage/uploads/` → `bus.emit('file.uploaded')`. Mode 0644, never executed; `.html`/`.js`/`.svg` served as `text/plain`.
 - **Downloads:** chokidar watches `storage/downloads/` at `depth: 1` (one folder level) → `download.added` → SSE to every client. Served through a controlled endpoint with realpath confinement; a folder streams as a zip (`archiver`).
-- **Documents** (runestone, edda, groot, atlas): save → cap check (+ JSON/JSONC validation for runestone) → table → `bus.emit('<kind>.saved')` → SSE updates open libraries; audit-log records it.
+- **Documents** (runestone, edda, groot, atlas): save → cap check (+ JSON/JSONC/JSONL validation for runestone; JSONL line by line, the rules in one case table both sides' tests run, `client/src/core/json/jsonl.cases.json`) → table → `bus.emit('<kind>.saved')` → SSE updates open libraries; audit-log records it.
 - **Hand-offs between tools:** one-shot `sessionStorage` seeds (`core/*Seed.ts`).
 - **Logging:** every line is pino JSON in `storage/logs/`; the browser's errors arrive through `client-logs`. `LOG_LEVEL` defaults to `trace`; filter in Grafana.
 - **Metrics:** a snapshot log line per interval is the record; Prometheus and OTel traces (off by default) are optional.

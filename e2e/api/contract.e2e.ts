@@ -80,6 +80,39 @@ describe('contract journeys', () => {
     }
   });
 
+  it('runestone: each format is served raw as a media type the spec declares (PLAN-42, PLAN-44)', async () => {
+    const declared = Object.keys(
+      suite.recorder.spec.byId('getRunestoneRaw').responses['200']?.content ?? {},
+    );
+    const formats = [
+      { format: 'json', content: '{"realm":"midgard"}', type: 'application/json' },
+      {
+        format: 'jsonc',
+        content: '{\n  // the bridge\n  "realm": "midgard",\n}',
+        type: 'application/jsonc',
+      },
+      {
+        format: 'jsonl',
+        content: '{"realm":"midgard"}\n{"realm":"asgard"}\n',
+        type: 'application/jsonl',
+      },
+    ];
+    for (const { format, content, type } of formats) {
+      const created = await api.post('/api/v1/runestone', { content, format });
+      expect(created.status, created.text).toBe(201);
+      const { id, slug } = created.json<{ id: string; slug: string }>();
+      for (const accept of [type, 'text/html,*/*;q=0.8']) {
+        const raw = await api.get(`/runestone/api/v1/${slug}`, { headers: { accept } });
+        expect(raw.status).toBe(200);
+        expect(raw.text).toBe(content);
+        const media = (raw.headers.get('content-type') ?? '').split(';')[0] ?? '';
+        expect(declared, `${format} as ${accept}`).toContain(media);
+        if (accept === type) expect(media).toBe(type);
+      }
+      await status(api.delete(`/api/v1/runestone/${id}`), 204);
+    }
+  });
+
   it('file-transfer: upload, rename, publish, delete', async () => {
     await status(api.upload([{ name: 'contract-a.txt', content: 'a\n' }]), 201);
     await status(api.patch('/api/v1/files/contract-a.txt', { name: 'contract-b.txt' }), 200);

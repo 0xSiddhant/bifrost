@@ -3,7 +3,7 @@ import type { RunestoneSummary } from '../../../core/bus/events.js';
 import { AppError } from '../../../core/http/index.js';
 import { pageLimit, type DocumentListPage, type PagingConfig } from '../../../core/paging.js';
 import { uniqueRelicTitle } from '../../../core/relics/index.js';
-import { isValidDocument } from '../format.js';
+import { FORMAT_LABEL, RUNESTONE_FORMATS, isValidDocument } from '../format.js';
 import type {
   RunestoneFormat,
   RunestoneListFilter,
@@ -36,21 +36,18 @@ function summaryOf(record: RunestoneRecord): RunestoneSummary {
   };
 }
 
-/** 422 for content that is not valid in its format, in either format's words. */
+/** 422 for content that is not valid in its format, in that format's words. */
 function checkFormat(content: string, format: RunestoneFormat): void {
   if (!isValidDocument(content, format)) {
-    throw new AppError(
-      format === 'jsonc' ? 'document is not valid JSONC' : 'document is not valid JSON',
-      422,
-      'INVALID_JSON',
-    );
+    throw new AppError(`document is not valid ${FORMAT_LABEL[format]}`, 422, 'INVALID_JSON');
   }
 }
 
 /**
- * 413 past the cap — the same cap the editor shows — then 422 for content that
- * is not valid in its format. One error code for both formats, so a client
- * that knows only strict JSON reads a JSONC refusal the way it always has.
+ * 413 past the cap — the same cap the editor shows, over the whole document in
+ * every format — then 422 for content that is not valid in its format. One
+ * error code for every format, so a client that knows only strict JSON reads a
+ * JSONC or JSONL refusal the way it always has.
  */
 function checkContent(content: string, format: RunestoneFormat, maxDocBytes: number): number {
   const sizeBytes = Buffer.byteLength(content, 'utf8');
@@ -224,7 +221,7 @@ export class ListRunestonesUseCase {
     return {
       q: input.q?.trim() || undefined,
       authorDeviceId: input.author || undefined,
-      format: input.format === 'json' || input.format === 'jsonc' ? input.format : undefined,
+      format: RUNESTONE_FORMATS.find((format) => format === input.format),
       sort,
       order,
       limit,

@@ -19,7 +19,7 @@ Chosen tools and why. Do not swap one without a line in `memory/decisions.md`. V
 | Admin sessions | `@fastify/secure-session` + session epoch in DB | No session store; an epoch bump revokes all |
 | Device labels | ua-parser-js | "iPhone · Safari" labels in presence |
 | Theme validation | ajv, client test only | Themes are bundled client files; the schema is the contract (`THEME-SPEC.md`) |
-| Code editors | CodeMirror 6 (+ `merge`, `search`), jsonc-parser, `@shopify/lang-jsonc` | Lint, fold, find; JSONC with comment-safe edits |
+| Code editors | CodeMirror 6 (+ `merge`, `search`), jsonc-parser, `@shopify/lang-jsonc`; JSONL: a local `StreamLanguage` line tokenizer | Lint, fold, find; JSONC with comment-safe edits; one-root grammars cannot read JSONL (PLAN-44 spike) |
 | YAML | `yaml` v2 (client only) | Keeps comments (`js-yaml` drops them); multi-document; source offsets |
 | XML | the browser's `DOMParser`; no plist library | One parser, comment- and byte-preserving edits |
 | Markdown | marked + highlight.js + DOMPurify; Mermaid lazy | One pure renderer for every surface |
