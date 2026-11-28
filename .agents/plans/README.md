@@ -13,5 +13,4 @@ How plans work here. Which plans are done, and their PRs, is in `memory/progress
 
 | # | Plan | Gate |
 | --- | --- | --- |
-| 44 | [Runestone JSONL](PLAN-44-runestone-jsonl.md): JSON Lines as a third Runestone format | PLAN-43 merged |
 | 99 | [Future backlog](PLAN-99-future-backlog.md) | Reference only: an item is promoted into a new numbered plan when scheduled |
