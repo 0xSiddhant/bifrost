@@ -40,6 +40,7 @@ import {
 } from '@codemirror/autocomplete';
 import {
   HighlightStyle,
+  StreamLanguage,
   bracketMatching,
   foldAll,
   foldGutter,
@@ -51,6 +52,8 @@ import {
   syntaxHighlighting,
   syntaxTree,
   unfoldAll,
+  type MatchResult,
+  type StringStream,
 } from '@codemirror/language';
 import { json } from '@codemirror/lang-json';
 import { jsonc as jsoncLang, jsoncLanguage } from '@shopify/lang-jsonc';
@@ -102,13 +105,16 @@ export interface DiffHighlight {
  * - `json` (default) — Runestone/Variant: lint, fold, bracket pairing.
  * - `jsonc` — Runestone's JSONC documents and Variant's structured panes
  *   (PLAN-42): the same, over a grammar that knows comments and trailing commas.
+ * - `jsonl` — Runestone's JSON Lines documents (PLAN-44): one strict JSON
+ *   value per line, tinted, linted and bracket-matched one line at a time.
  * - `markdown` — Edda: syntax tinting only.
  * - `javascript` — Loki: tinting, folding, bracket pairing, no lint.
  * - `yaml` — Groot: tinting, folding, bracket pairing, YAML lint.
  * - `xml` — Atlas: tinting, tag folding, bracket pairing, well-formedness lint.
  * - `plain` — Variant's text panes: nothing, so typing costs nothing.
  */
-export type EditorMode = 'json' | 'jsonc' | 'markdown' | 'javascript' | 'plain' | 'yaml' | 'xml';
+export type EditorMode =
+  'json' | 'jsonc' | 'jsonl' | 'markdown' | 'javascript' | 'plain' | 'yaml' | 'xml';
 
 export interface JsonEditorProps {
   value: string;
@@ -670,6 +676,111 @@ export function jsoncModeExtensions(): Extension[] {
   ];
 }
 
+// A literal ends where JSON could end it: `truex` or `12abc` is not one.
+const JSONL_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![^\s,:\]}])/;
+const JSONL_BOOL = /^(?:true|false)(?![^\s,:\]}])/;
+const JSONL_NULL = /^null(?![^\s,:\]}])/;
+
+/**
+ * One JSON Lines token (PLAN-44). Stateless: every line starts from nothing,
+ * which is the point — a record that never closes its `{` cannot reach into
+ * the lines after it, as it does under a one-root JSON grammar. A string
+ * followed by `:` is a key; whatever is not JSON is `invalid`, and the lint
+ * says why. Correctness is the lint's job (`core/json`): this only paints.
+ */
+function jsonlToken(stream: StringStream): string | null {
+  if (stream.eatSpace()) return null;
+  const ch = stream.peek();
+  if (ch === '"') {
+    stream.next();
+    let escaped = false;
+    // An unterminated string runs to the end of its line, never past it.
+    for (let next = stream.next(); next !== undefined; next = stream.next()) {
+      if (escaped) escaped = false;
+      else if (next === '\\') escaped = true;
+      else if (next === '"') break;
+    }
+    return stream.match(/^\s*:/, false) ? 'propertyName' : 'string';
+  }
+  // Every bracket is the same token type: bracket matching compares token
+  // types, so one type is what lets `{` see that a `[` inside it never closed.
+  if (ch === '{' || ch === '}' || ch === '[' || ch === ']') {
+    stream.next();
+    return 'bracket';
+  }
+  if (ch === ',' || ch === ':') {
+    stream.next();
+    return 'separator';
+  }
+  if (stream.match(JSONL_NUMBER)) return 'number';
+  if (stream.match(JSONL_BOOL)) return 'bool';
+  if (stream.match(JSONL_NULL)) return 'null';
+  if (!stream.match(/^[^\s"{}[\],:]+/)) stream.next();
+  return 'invalid';
+}
+
+/**
+ * The JSON Lines language. Not `@codemirror/lang-json` or `@shopify/lang-jsonc`:
+ * both grammars have one root, so they parse every record after the first
+ * through error recovery, fold an unclosed record's following lines into it,
+ * and (JSONC) accept comments and trailing commas a record may not have — the
+ * spike that chose this is pinned in `jsonl-mode.test.ts`. A line tokenizer
+ * needs no second JSON parser. Past 10,000 characters on one line CodeMirror's
+ * stream parser stops tinting the rest of that line; the lint still checks it.
+ */
+const jsonlLanguage = StreamLanguage.define<Record<string, never>>({
+  name: 'jsonl',
+  startState: () => ({}),
+  token: jsonlToken,
+  languageData: { closeBrackets: { brackets: ['[', '{', '"'] } },
+});
+
+/** Every invalid JSONL line as a CM diagnostic, the first problem on it. */
+function jsonlDiagnostics(view: EditorView): Diagnostic[] {
+  const text = view.state.doc.toString();
+  if (text.trim() === '') return [];
+  return validateJson(text, 'jsonl').map((issue) => ({
+    from: Math.min(issue.offset, text.length),
+    to: Math.min(issue.offset + issue.length, text.length),
+    severity: 'error',
+    message: issue.message,
+  }));
+}
+
+const matchingBracket = Decoration.mark({ class: 'cm-matchingBracket' });
+const nonmatchingBracket = Decoration.mark({ class: 'cm-nonmatchingBracket' });
+
+/**
+ * A bracket's match must be on its own line: a record never continues on the
+ * next, so a "match" found there is a bracket this line never closed.
+ */
+function renderLineMatch(match: MatchResult, state: EditorState) {
+  const sameLine =
+    match.end !== undefined &&
+    state.doc.lineAt(match.end.from).number === state.doc.lineAt(match.start.from).number;
+  const mark = match.matched && sameLine ? matchingBracket : nonmatchingBracket;
+  return [
+    mark.range(match.start.from, match.start.to),
+    ...(match.end && sameLine ? [mark.range(match.end.from, match.end.to)] : []),
+  ];
+}
+
+/**
+ * JSONL mode (PLAN-44). Exported alongside the others so a test can assert
+ * against the real configuration. No fold gutter: a record is one line, so
+ * there is nothing to fold.
+ */
+export function jsonlModeExtensions(): Extension[] {
+  return [
+    bracketMatching({ renderMatch: renderLineMatch }),
+    closeBrackets(),
+    jsonlLanguage,
+    syntaxHighlighting(jsonHighlight),
+    linter(jsonlDiagnostics, { delay: 300 }),
+    lintGutter(),
+  ];
+}
+
 /** Markdown mode (Edda) — syntax tinting only, no lint/fold/bracket pairing. */
 function markdownModeExtensions(): Extension[] {
   return [markdownLang(), syntaxHighlighting(markdownHighlight)];
@@ -840,6 +951,8 @@ function modeExtensionsFor(mode: EditorMode): Extension[] {
       return jsonModeExtensions();
     case 'jsonc':
       return jsoncModeExtensions();
+    case 'jsonl':
+      return jsonlModeExtensions();
   }
 }
 
@@ -847,12 +960,14 @@ function modeExtensionsFor(mode: EditorMode): Extension[] {
  * Everything that depends on the mode: the language, and the bracket and fold
  * keys, which bind ahead of the default keymap (closeBrackets' Backspace must
  * win over the plain delete). Bracket auto-close and folding apply to JSON,
- * JSONC, JS, YAML and XML; markdown and plain get neither.
+ * JSONC, JS, YAML and XML, auto-close to JSONL (one line, nothing to fold);
+ * markdown and plain get neither.
  */
 function modeConfigFor(mode: EditorMode): Extension[] {
   const structured =
     mode === 'json' ||
     mode === 'jsonc' ||
+    mode === 'jsonl' ||
     mode === 'javascript' ||
     mode === 'yaml' ||
     mode === 'xml';
@@ -888,7 +1003,7 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
   onSearchMatchRef.current = onSearchMatch;
 
   // The language lives in a compartment (PLAN-42): Runestone switches a
-  // document between JSON and JSONC, and that must reconfigure the open editor
+  // document between JSON, JSONC and JSONL, and that must reconfigure the open editor
   // in place — keeping its text, undo history, selection and scroll — rather
   // than rebuild it the way a structural prop change does.
   const modeCompartment = useRef(new Compartment());
