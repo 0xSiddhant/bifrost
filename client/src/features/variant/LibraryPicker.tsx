@@ -21,8 +21,8 @@ import { BracesIcon, SearchIcon } from '../../core/ui/icons';
  * hiding it would look like a lost document — but cannot be picked.
  */
 
-/** Why a JSONL runestone cannot be loaded into a compare pane. */
-const JSONL_REASON = 'JSONL holds one value per line; Variant compares one JSON value per side';
+/** Why a JSONL runestone cannot be loaded into a compare pane (the picker and `?left=`/`?right=`). */
+export const JSONL_REASON = 'JSONL holds one value per line; Variant compares one JSON value per side';
 
 interface LibraryPickerProps {
   open: boolean;
