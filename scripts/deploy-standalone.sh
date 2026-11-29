@@ -4,15 +4,14 @@
 # same locked-down `docker run` the site has always used, wait until nginx
 # answers, and put the previous container back if it never does.
 #
-# It needs Docker and nothing else, not even a checkout of this repo, so it can
-# be piped to a server:
+# It needs Docker and nothing else, not even a checkout of this repo. Run it on
+# the server after a release (.github/workflows/publish-image.yml pushes the
+# image; nothing deploys it for you):
 #
 #   bash scripts/deploy-standalone.sh             # the newest release (latest)
 #   bash scripts/deploy-standalone.sh 2.3.0       # one release
-#   ssh me@server 'bash -s -- 2.3.0' < scripts/deploy-standalone.sh
 #
-# .github/workflows/publish-image.yml runs it over ssh after every release
-# (docs/standalone.md, "Deploy a published image"). Settings, as environment
+# See docs/standalone.md, "Deploy a published image". Settings, as environment
 # variables:
 #
 #   BIFROST_HOST_PORT   the loopback port the host's nginx proxies to (8003)

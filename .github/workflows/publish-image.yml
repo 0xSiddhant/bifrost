@@ -19,10 +19,8 @@ name: Publish image
 # it, or a branch to publish `:<branch>` and `:sha-<7>` for a trial. `latest`
 # is moved only by a real release, never by a manual run.
 #
-# The second job, `deploy`, then runs scripts/deploy-standalone.sh on the
-# server over ssh. It does nothing until the repository variable
-# DEPLOY_ENABLED is 'true' and its four secrets exist (docs/standalone.md,
-# "Deploy it after every release").
+# It ends at the push and never connects to a server: updating the server is
+# the owner's, with scripts/deploy-standalone.sh (docs/standalone.md).
 
 on:
   release:
@@ -145,53 +143,3 @@ jobs:
             echo
             echo "Digest: \`$DIGEST\` · site origin: \`$SITE_URL\`"
           } >> "$GITHUB_STEP_SUMMARY"
-
-  # Pull the image that was just pushed and replace the site's container on the
-  # server: scripts/deploy-standalone.sh, sent over ssh as the standard input of
-  # `bash -s`, so the server needs Docker and nothing else (no checkout, no
-  # copy of the script to keep current). The script checks that the new
-  # container answers and puts the old one back if it does not, which fails this
-  # job. A release only, never a manual run: those publish trial tags.
-  deploy:
-    name: deploy to the server
-    needs: publish
-    if: github.event_name == 'release' && vars.DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    concurrency:
-      group: deploy-standalone
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Run the deploy script on the server
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          # The server's host key line(s), from `ssh-keyscan`: the connection is
-          # refused if the server does not present one of them.
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          set -euo pipefail
-          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
-            [ -n "${!name}" ] || { echo "::error::The secret $name is not set (docs/standalone.md, \"Deploy it after every release\")"; exit 1; }
-          done
-          # Version and port go into the remote command line, so only plain
-          # values get that far.
-          VERSION="${TAG#v}"
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The release tag $TAG is not vX.Y.Z"; exit 1; }
-          [[ "$DEPLOY_PORT" =~ ^[0-9]+$ ]] || { echo "::error::DEPLOY_SSH_PORT is not a port"; exit 1; }
-
-          umask 077
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
-            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 \
-            "${DEPLOY_USER}@${DEPLOY_HOST}" "bash -s -- ${VERSION}" < scripts/deploy-standalone.sh
