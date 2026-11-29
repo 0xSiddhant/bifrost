@@ -94,6 +94,15 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Every workflow (shellcheck included, on each run: block), and the deploy
+      # scripts, which otherwise only a release or the server would run. Both
+      # from actionlint's image, which carries shellcheck: nothing to install.
+      - name: Lint workflows and the deploy scripts
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+          docker run --rm -v "$PWD:/repo" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.7 \
+            scripts/deploy-standalone.sh scripts/deploy-standalone-smoke.sh
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -283,3 +292,9 @@ jobs:
       - name: Standalone smoke test
         if: matrix.image == 'standalone'
         run: scripts/standalone-smoke.sh bifrost-standalone:ci
+
+      # scripts/deploy-standalone.sh against that image and a registry of its
+      # own: deploy, prune, rollback, signals, a killed run, a failed pull.
+      - name: Deploy script smoke test
+        if: matrix.image == 'standalone'
+        run: scripts/deploy-standalone-smoke.sh bifrost-standalone:ci

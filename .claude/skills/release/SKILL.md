@@ -53,7 +53,7 @@ destroy the conventional-commit history the workflow reads).
 
 ## When it doesn't fire / needs a hand
 
-- **Release published but no `Publish image` run** → the Release was made with the default `GITHUB_TOKEN`, whose events start no workflow; `RELEASE_TOKEN` must make it. Actions → Publish image → Run workflow on the tag republishes it (docs/standalone.md).
+- **Release published but no `Publish image` run** → the Release was made with the default `GITHUB_TOKEN`, whose events start no workflow; `RELEASE_TOKEN` must make it. Actions → Publish image → Run workflow on the tag, or `./bifrost docker publish vX.Y.Z`, republishes it (docs/standalone.md).
 - **No release produced** and you expected one → check there was a `feat:`/`fix:`/
   breaking commit since the last tag (chore-only = intentionally no release).
 - **Back-merge failed** (develop diverged after the release commit) → merge

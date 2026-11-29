@@ -205,7 +205,7 @@ function planDocker(args: string[]): Step[] {
   const p = parse(args, { flags: ['--obs', '--no-build', '-v'], values: ['--network', '--port'] });
   const verb = oneOf(
     p.positionals[0],
-    ['up', 'down', 'logs', 'ps', 'config', 'smoke', 'deploy'] as const,
+    ['up', 'down', 'logs', 'ps', 'config', 'smoke', 'deploy', 'publish'] as const,
     'docker',
   );
 
@@ -220,20 +220,42 @@ function planDocker(args: string[]): Step[] {
   }
   if (verb === 'smoke') {
     noMore(p.positionals, 2);
+    const image = p.positionals[1] ?? 'bifrost-standalone:latest';
+    // The image itself, then scripts/deploy-standalone.sh against it (a
+    // registry of its own; its own names and ports), as CI runs both.
     return [
-      exec('bash', [
-        'scripts/standalone-smoke.sh',
-        p.positionals[1] ?? 'bifrost-standalone:latest',
-      ]),
+      exec('bash', ['scripts/standalone-smoke.sh', image]),
+      exec('bash', ['scripts/deploy-standalone-smoke.sh', image]),
     ];
   }
 
   if (verb === 'deploy') {
     // The published image, pulled from GHCR (publish-image.yml pushes it). The
-    // script checks the tag itself, since the workflow sends it to a server
-    // that has no ./bifrost.
+    // script checks the tag itself, since it also runs on a server that has no
+    // ./bifrost; --port is its BIFROST_HOST_PORT.
     noMore(p.positionals, 2);
-    return [exec('bash', ['scripts/deploy-standalone.sh', ...p.positionals.slice(1)])];
+    if (p.flags.size > 0 || p.values.has('--network') || p.rest.length > 0) {
+      throw new UsageError('docker deploy takes a tag and --port <n>, nothing else');
+    }
+    const port = p.values.get('--port');
+    return [
+      exec(
+        'bash',
+        ['scripts/deploy-standalone.sh', ...p.positionals.slice(1)],
+        port === undefined ? undefined : { BIFROST_HOST_PORT: checkedPort(port) },
+      ),
+    ];
+  }
+  if (verb === 'publish') {
+    // .github/workflows/publish-image.yml on GitHub, by hand: a release tag
+    // republishes it, a branch publishes a trial image. Needs the GitHub CLI.
+    const ref = p.positionals[1];
+    if (!ref) throw new UsageError('docker publish needs a tag or a branch, e.g. v2.3.0');
+    noMore(p.positionals, 2);
+    if (p.flags.size > 0 || p.values.size > 0 || p.rest.length > 0) {
+      throw new UsageError('docker publish takes a tag or a branch, nothing else');
+    }
+    return [exec('gh', ['workflow', 'run', 'publish-image.yml', '--ref', ref])];
   }
 
   const target = oneOf(p.positionals[1] ?? 'hub', DOCKER_TARGETS, 'the docker target');
@@ -281,14 +303,20 @@ function planDocker(args: string[]): Step[] {
 const STANDALONE_NAME = 'bifrost-standalone';
 const STANDALONE_IMAGE = 'bifrost-standalone:latest';
 
+/** A host port, 1–65535, or a usage error naming the flag. */
+function checkedPort(port: string): string {
+  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) {
+    throw new UsageError('--port must be 1–65535');
+  }
+  return port;
+}
+
 function planStandaloneOnPort(verb: 'up' | 'down' | 'logs' | 'ps', p: Parsed): Step[] {
   if (verb !== 'up' && p.values.has('--port')) throw new UsageError('--port is for docker up');
   if (verb === 'down') return [exec('docker', ['rm', '-f', STANDALONE_NAME])];
   if (verb === 'logs') return [exec('docker', ['logs', '-f', STANDALONE_NAME])];
   if (verb === 'ps') return [exec('docker', ['ps', '-a', '--filter', `name=^${STANDALONE_NAME}$`])];
-  const port = p.values.get('--port') ?? '8080';
-  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
-    throw new UsageError('--port must be 1–65535');
+  const port = checkedPort(p.values.get('--port') ?? '8080');
   const steps: Step[] = [];
   // After --: docker build arguments, e.g. --build-arg LOKI_EXECUTION_ENABLED=false.
   if (!p.flags.has('--no-build')) {
@@ -927,7 +955,8 @@ export const COMMANDS: Command[] = [
       'docker ps [<target>]',
       'docker config',
       'docker smoke [<image>]',
-      'docker deploy [<tag>]',
+      'docker deploy [<tag>] [--port <n>]',
+      'docker publish <tag|branch>',
     ],
     subcommands: [
       ['docker up [<target>]', 'build and start a target, detached (default hub)'],
@@ -938,16 +967,20 @@ export const COMMANDS: Command[] = [
       ['docker config', 'check every compose combination parses'],
       ['docker smoke [<image>]', 'check a built standalone image'],
       ['docker deploy [<tag>]', 'run the published standalone image from GHCR on this machine'],
+      ['docker publish <tag|branch>', 'run the Publish image workflow on GitHub for a ref'],
     ],
     description: [
       'Targets (default hub): hub is the API and the web host on a Linux host; api is the API alone; web is the web host beside a native API on Linux; web-standalone is the web host alone, serving the standalone client; web-mac is the web host on Docker Desktop beside a native API (`start --web docker` runs both halves); obs is the Grafana stack alone, beside a native or containerised hub; standalone is the browser-only site (no server at all): on this machine at http://localhost:8080 (--port to change it), or behind your reverse proxy with --network.',
       "up builds and starts detached; --obs adds the Grafana stack to the hub; for standalone, --network (or BIFROST_DOCKER_NETWORK) joins your reverse proxy's Docker network instead of publishing a port, and anything after -- goes to docker build (e.g. --build-arg LOKI_EXECUTION_ENABLED=false). down -v also deletes the volumes (the obs stack's stored logs and dashboards).",
-      'config checks that every combination still parses, as CI does (needs a .env). smoke runs a built standalone image read-only and checks it, as CI does (default image: bifrost-standalone:latest). deploy pulls the release image from GitHub Container Registry (default tag: latest) and replaces the container on 127.0.0.1:8003, putting the old one back if the new one does not answer: the script a server runs after each release, which needs only Docker (docs/standalone.md, "Deploy a published image"; BIFROST_HOST_PORT, BIFROST_CONTAINER and BIFROST_IMAGE override its defaults).',
+      'config checks that every combination still parses, as CI does (needs a .env). smoke runs a built standalone image read-only and checks it, then checks scripts/deploy-standalone.sh against it with a registry of its own, as CI does (default image: bifrost-standalone:latest). deploy pulls the release image from GitHub Container Registry (default tag: latest) and replaces the container on 127.0.0.1:8003, putting the old one back if the new one does not answer: the script a server runs after each release, which needs only Docker (docs/standalone.md, "Deploy a published image"; --port, or BIFROST_HOST_PORT, BIFROST_CONTAINER and BIFROST_IMAGE, override its defaults). publish starts .github/workflows/publish-image.yml on GitHub for a tag (republish a release) or a branch (a trial image, never latest); it needs the GitHub CLI, signed in.',
       'For a machine without node_modules, docs/docker-linux.md and docs/standalone.md give the plain docker compose command for each target.',
     ],
     options: [
       ['--obs', 'up hub only: add the Grafana stack'],
-      ['--port <n>', 'standalone only: the port it is published on (default 8080)'],
+      [
+        '--port <n>',
+        'standalone: the port it is published on (default 8080); deploy: its loopback port (default 8003)',
+      ],
       ['--network <name>', "standalone only: join the reverse proxy's Docker network instead"],
       ['--no-build', 'up only: start the images already built'],
       ['-v', 'down only: delete the volumes too'],
@@ -968,6 +1001,8 @@ export const COMMANDS: Command[] = [
       ['docker config', 'every combination parses'],
       ['docker smoke', 'check the standalone image'],
       ['docker deploy 2.3.0', 'run release 2.3.0 from GHCR, replacing the container'],
+      ['docker deploy 2.3.0 --port 8004', 'the same, on another loopback port'],
+      ['docker publish v2.3.0', 'republish release 2.3.0 to GHCR'],
     ],
     plan: planDocker,
   },

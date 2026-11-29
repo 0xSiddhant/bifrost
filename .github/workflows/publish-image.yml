@@ -15,9 +15,10 @@ name: Publish image
 # PAT): an event caused by the default GITHUB_TOKEN never starts another
 # workflow. If a release ever publishes no image, check that token first.
 #
-# Manual run (Actions → Publish image → Run workflow): pick a tag to republish
-# it, or a branch to publish `:<branch>` and `:sha-<7>` for a trial. `latest`
-# is moved only by a real release, never by a manual run.
+# Manual run (Actions → Publish image → Run workflow, or `./bifrost docker
+# publish <ref>`): pick a tag to republish it, or a branch to publish
+# `:<branch>` and `:sha-<7>` for a trial. `latest` is moved only by a real
+# release, never by a manual run.
 #
 # It ends at the push and never connects to a server: updating the server is
 # the owner's, with scripts/deploy-standalone.sh (docs/standalone.md).
@@ -27,6 +28,8 @@ on:
     types: [published]
   workflow_dispatch:
 
+# One run per ref. Two releases can publish side by side; which of them may
+# move `latest` and the `X.Y` line is decided just before the push (below).
 concurrency:
   group: publish-image-${{ github.ref }}
   cancel-in-progress: false
@@ -47,27 +50,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # GHCR wants a lowercase name; the owner login may not be.
-      - name: Name the image
+      # GHCR wants a lowercase name; the owner login may not be. ORIGIN is
+      # SITE_URL as the build will bake it in: client/seoBuild.ts keeps
+      # `new URL(value).origin`, so a trailing slash or capitals change nothing.
+      - name: Name the image and the origin
         run: |
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/bifrost-standalone" >> "$GITHUB_ENV"
-          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          origin="$(node -e 'console.log(new URL(process.argv[1]).origin)' "$SITE_URL")"
+          {
+            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/bifrost-standalone"
+            echo "SHORT_SHA=${GITHUB_SHA::7}"
+            echo "ORIGIN=${origin}"
+          } >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Tags and labels
-        id: meta
+      # Labels only (the OCI source label links the package to this repo); the
+      # tags are decided just before the push.
+      - name: Labels
+        id: labels
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.IMAGE }}
-          # `latest` is spelled out below so a manual run of an old tag cannot move it.
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=ref,event=branch
-            type=sha
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
           labels: |
             org.opencontainers.image.title=Bifrost standalone site
             org.opencontainers.image.description=The Bifrost browser-only tools as static files behind nginx
@@ -75,8 +78,9 @@ jobs:
       # Everything the site starts from is baked in at build time (Vite inlines
       # it), so these build arguments are the site's whole configuration: a
       # runtime `environment:` on the server would arrive too late. Add any
-      # other ARG from docker/standalone.Dockerfile here.
-      - name: Build the image (kept local until it passes)
+      # other ARG from docker/standalone.Dockerfile here. Built once and kept
+      # local: the image that passes the checks below is the image pushed.
+      - name: Build the image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -84,24 +88,59 @@ jobs:
           platforms: linux/amd64
           push: false
           load: true
+          # One plain image, no attestation manifests: what a server pulls.
+          provenance: false
+          sbom: false
           tags: bifrost-standalone:release
+          labels: ${{ steps.labels.outputs.labels }}
           build-args: |
             STANDALONE_SITE_URL=${{ env.SITE_URL }}
             BIFROST_COMMIT=${{ env.SHORT_SHA }}
           cache-from: type=gha,scope=standalone
           cache-to: type=gha,mode=max,scope=standalone
 
-      # The gate CI runs on every PR, run again on the very image that is about
-      # to ship.
+      # The gate CI runs on every PR, run again on the very image that ships.
       - name: Smoke test
         run: scripts/standalone-smoke.sh bifrost-standalone:release
 
       # A wrong or missing STANDALONE_SITE_URL still builds (with a warning) and
-      # would ship canonical links and a sitemap for the wrong site.
+      # would ship canonical links and a sitemap for the wrong site. A fixed
+      # string at a URL boundary: no regex dots, no prefix of a longer origin.
       - name: Check the public origin was baked in
         run: |
           docker run --rm --entrypoint grep bifrost-standalone:release \
-            -q "${SITE_URL}" /usr/share/nginx/html/sitemap.xml
+            -qF "<loc>${ORIGIN}/" /usr/share/nginx/html/sitemap.xml
+
+      # Decided just before the push, so a newer release published while this
+      # one built is already visible: `latest` and the `X.Y` line only ever
+      # move forward, a pre-release moves neither, and only a release (not a
+      # manual run) moves `latest`. Two releases racing would need this run's
+      # push to outlast the newer release's own build, which takes minutes.
+      - name: Tags
+        id: tags
+        env:
+          EVENT: ${{ github.event_name }}
+          PRERELEASE: ${{ github.event.release.prerelease || false }}
+        run: |
+          set -euo pipefail
+          tags=("${IMAGE}:sha-${SHORT_SHA}")
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+            line="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            tags+=("${IMAGE}:${GITHUB_REF_NAME#v}")
+            released="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)"
+            newest="$(tail -n1 <<<"$released")"
+            newest_in_line="$(grep -E "^v${line//./\\.}\.[0-9]+$" <<<"$released" | tail -n1)"
+            if [ "$PRERELEASE" != true ]; then
+              if [ "$GITHUB_REF_NAME" = "$newest_in_line" ]; then tags+=("${IMAGE}:${line}"); fi
+              if [ "$EVENT" = release ] && [ "$GITHUB_REF_NAME" = "$newest" ]; then tags+=("${IMAGE}:latest"); fi
+            fi
+          else
+            # A branch (or a tag that is not vX.Y.Z): its name, made a valid tag.
+            tags+=("${IMAGE}:$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-')")
+          fi
+          printf '%s\n' "${tags[@]}"
+          { echo 'list<<EOF'; printf '%s\n' "${tags[@]}"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -110,28 +149,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Same context, arguments and cache scope as the build above, so this is
-      # a cache hit that pushes the image the smoke test just passed. A single
-      # plain manifest (no attestations), which is what a server's panel pulls.
-      - name: Push
+      - name: Push the tested image
         id: push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: docker/standalone.Dockerfile
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            STANDALONE_SITE_URL=${{ env.SITE_URL }}
-            BIFROST_COMMIT=${{ env.SHORT_SHA }}
-          cache-from: type=gha,scope=standalone
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            docker tag bifrost-standalone:release "$tag"
+            docker push --quiet "$tag"
+          done <<<"$TAGS"
+          digest="$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' bifrost-standalone:release |
+            grep -m1 "^${IMAGE}@" | cut -d@ -f2 || true)"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Summary
         env:
-          TAGS: ${{ steps.meta.outputs.tags }}
+          TAGS: ${{ steps.tags.outputs.list }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           {
@@ -141,5 +176,5 @@ jobs:
             echo "$TAGS"
             echo '```'
             echo
-            echo "Digest: \`$DIGEST\` · site origin: \`$SITE_URL\`"
+            echo "Digest: \`$DIGEST\` · site origin: \`$ORIGIN\`"
           } >> "$GITHUB_STEP_SUMMARY"

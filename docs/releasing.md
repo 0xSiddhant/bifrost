@@ -33,8 +33,9 @@ edit versions or the changelog yourself.
    (a separate workflow, so a failed image never marks the release red): it builds
    the standalone site's image, smoke-tests it and pushes it to
    `ghcr.io/<owner>/bifrost-standalone` as `X.Y.Z`, `X.Y`, `latest` and
-   `sha-<commit>`. It deploys nothing: the server pulls the image itself
-   (`scripts/deploy-standalone.sh`).
+   `sha-<commit>` (`latest` and `X.Y` only ever move forward). It deploys
+   nothing: the server pulls the image itself (`scripts/deploy-standalone.sh`).
+   `./bifrost docker publish vX.Y.Z` runs it again for a release.
    See [standalone.md](standalone.md#deploy-a-published-image).
 
 A `chore:`/`docs:`-only merge to `main` produces **no release** (nothing

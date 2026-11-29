@@ -174,18 +174,20 @@ After the first deploy, add the site to Google Search Console and Bing Webmaster
 
 ## Deploy a published image
 
-Every release publishes the site as an image, so a server pulls it instead of pulling the code and building. `.github/workflows/publish-image.yml` starts when `release.yml` publishes a GitHub Release (so the version bump, the tag and the Release have all succeeded). It builds `docker/standalone.Dockerfile`, runs `scripts/standalone-smoke.sh` on the result, checks that `sitemap.xml` carries the public origin, and only then pushes to GitHub Container Registry as `ghcr.io/0xsiddhant/bifrost-standalone`. A `chore:` or `docs:` merge produces no release, so no image. The workflow ends at the push and never connects to your server: updating the server is yours, with the script below or a Docker panel.
+Every release publishes the site as an image, so a server pulls it instead of pulling the code and building. `.github/workflows/publish-image.yml` starts when `release.yml` publishes a GitHub Release (so the version bump, the tag and the Release have all succeeded). It builds `docker/standalone.Dockerfile`, runs `scripts/standalone-smoke.sh` on the result, checks that `sitemap.xml` carries the public origin, and only then pushes that same image, not a rebuild, to GitHub Container Registry as `ghcr.io/0xsiddhant/bifrost-standalone`. A `chore:` or `docs:` merge produces no release, so no image. The workflow ends at the push and never connects to your server: updating the server is yours, with the script below or a Docker panel.
 
 | Tag | It is |
 |---|---|
 | `2.3.0` | that release, exactly |
 | `2.3` | the newest patch release of 2.3 |
-| `latest` | the newest release (only a real release moves it) |
+| `latest` | the newest release |
+
+`latest` and `2.3` only move forward. They are decided just before the push, from the tags already released, so a release published while an older one was still building, a Release created later for an old tag, or a pre-release never moves them back; a manual run never moves `latest`.
 | `sha-abc1234` | the commit it was built from |
 
-It builds for `linux/amd64`. A server whose `uname -m` says `aarch64` needs `platforms: linux/amd64,linux/arm64` in both build steps of the workflow.
+It builds for `linux/amd64`. A server whose `uname -m` says `aarch64` needs the workflow's build step to build `linux/arm64` instead (its `platforms`).
 
-**There is nothing to configure at run time**, for the reason under "Settings are build arguments" above. The workflow passes `STANDALONE_SITE_URL` (the repository variable of that name, else `https://bifrost.0xsiddhant.com`) and `BIFROST_COMMIT`; another build argument goes under `build-args` in the workflow's two build steps, and reaches the site with the next release. Publishing needs no secret of your own: the job pushes with its `GITHUB_TOKEN`.
+**There is nothing to configure at run time**, for the reason under "Settings are build arguments" above. The workflow passes `STANDALONE_SITE_URL` (the repository variable of that name, else `https://bifrost.0xsiddhant.com`) and `BIFROST_COMMIT`; another build argument goes under `build-args` in the workflow's build step, and reaches the site with the next release. Publishing needs no secret of your own: the job pushes with its `GITHUB_TOKEN`.
 
 **Make the package public once.** The first push creates it, private. The image holds only the public site's files, so on github.com open your profile's Packages → `bifrost-standalone` → Package settings → Change visibility → Public, and a server pulls it without logging in. To keep it private, run `docker login ghcr.io` on the server once with a token that has `read:packages`.
 
@@ -199,7 +201,9 @@ curl -fsSL https://raw.githubusercontent.com/0xSiddhant/bifrost/main/scripts/dep
 ssh me@server 'bash -s -- 2.3.0' < scripts/deploy-standalone.sh    # from your own machine
 ```
 
-It pulls the image (a failed pull leaves the running container alone), stops the running container and **renames it rather than deleting it**, starts the new one on `127.0.0.1:8003`, and asks nginx inside it for the home page for up to 30 seconds. Healthy, it deletes the old container. Not healthy, it prints the new container's log, removes it, and **starts the old container again, as it was run** (a hand-run one on another port included), then exits 1, so the site is never left on a build that does not answer. Exit 2 means the old one did not come back either. The container is named `bifrost-standalone`. `BIFROST_HOST_PORT`, `BIFROST_CONTAINER` and `BIFROST_IMAGE` change the port, the name and the image. `./bifrost docker deploy 2.3.0` runs it from a checkout.
+It pulls the image (a failed pull leaves the running container alone), stops the running container and **renames it rather than deleting it**, starts the new one on `127.0.0.1:8003`, and asks nginx inside it for the home page for up to 30 seconds. Healthy, it deletes the old container. Not healthy, it prints the new container's log, removes it, and **starts the old container again, as it was run** (a hand-run one on another port included), then exits 1, so the site is never left on a build that does not answer. Exit 2 means the old one did not come back either.
+
+A run cut short (Ctrl-C, a dropped ssh session, `kill`) starts the old container again before it exits; a run killed outright, which no script can catch, is repaired by the next run, which puts the old container back before deploying. After a deploy that worked, the image the old container ran is removed when it was one the script pulled, so old releases do not fill the disk; an image built on the server by hand is never removed. The container is named `bifrost-standalone`. `BIFROST_HOST_PORT` (1–65535), `BIFROST_CONTAINER` and `BIFROST_IMAGE` change the port, the name and the image. `./bifrost docker deploy 2.3.0` runs it from a checkout (`--port <n>` for another port). CI runs `scripts/deploy-standalone-smoke.sh` on every pull request: each of these paths, against a registry of its own.
 
 **Pointing nginx at it.** The container listens on **8003**, so the host nginx's `proxy_pass` names `http://127.0.0.1:8003` (the rest of the server block is the one under "Behind a host nginx"; keep `proxy_http_version 1.1`). From a container run by hand on 8002 the first time, with no gap in the site:
 
@@ -220,7 +224,7 @@ A panel that takes a compose file can run the image instead: `compose/standalone
 
 ### Trying it before a release
 
-Actions → Publish image → Run workflow, on a branch (the workflow file must be on the repository's default branch to be listed): it pushes `:<branch>` and `:sha-<7>`, never `latest`. Then `bash scripts/deploy-standalone.sh <branch>` on the server runs it. Run it on a tag to republish that release.
+Actions → Publish image → Run workflow, on a branch (the workflow file must be on the repository's default branch to be listed), or `./bifrost docker publish <branch>` with the GitHub CLI: it pushes the branch's name as a tag, with any `/` made a `-` (`feat/x` becomes `feat-x`), and `:sha-<7>`, never `latest`; the run's summary lists both. Then `bash scripts/deploy-standalone.sh feat-x` (or the `sha-` tag) on the server runs it. Run it on a release tag (`./bifrost docker publish v2.3.0`) to republish that release.
 
 ## Update it
 
