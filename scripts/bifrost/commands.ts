@@ -186,6 +186,8 @@ export const COMPOSE_COMBINATIONS: string[][] = [
   COMPOSE_FILES['web-mac'],
   OBS_FILES,
   [...COMPOSE_FILES.standalone, '--env-file', '.env'],
+  // The published image (publish-image.yml): no build, no .env, no network.
+  ['-f', 'compose/standalone.image.yml'],
 ];
 
 function composeArgs(target: DockerTarget, withObs: boolean): string[] {
@@ -203,7 +205,7 @@ function planDocker(args: string[]): Step[] {
   const p = parse(args, { flags: ['--obs', '--no-build', '-v'], values: ['--network', '--port'] });
   const verb = oneOf(
     p.positionals[0],
-    ['up', 'down', 'logs', 'ps', 'config', 'smoke'] as const,
+    ['up', 'down', 'logs', 'ps', 'config', 'smoke', 'deploy'] as const,
     'docker',
   );
 
@@ -224,6 +226,14 @@ function planDocker(args: string[]): Step[] {
         p.positionals[1] ?? 'bifrost-standalone:latest',
       ]),
     ];
+  }
+
+  if (verb === 'deploy') {
+    // The published image, pulled from GHCR (publish-image.yml pushes it). The
+    // script checks the tag itself, since the workflow sends it to a server
+    // that has no ./bifrost.
+    noMore(p.positionals, 2);
+    return [exec('bash', ['scripts/deploy-standalone.sh', ...p.positionals.slice(1)])];
   }
 
   const target = oneOf(p.positionals[1] ?? 'hub', DOCKER_TARGETS, 'the docker target');
@@ -917,6 +927,7 @@ export const COMMANDS: Command[] = [
       'docker ps [<target>]',
       'docker config',
       'docker smoke [<image>]',
+      'docker deploy [<tag>]',
     ],
     subcommands: [
       ['docker up [<target>]', 'build and start a target, detached (default hub)'],
@@ -926,11 +937,12 @@ export const COMMANDS: Command[] = [
       ['docker ps [<target>]', "list a target's containers"],
       ['docker config', 'check every compose combination parses'],
       ['docker smoke [<image>]', 'check a built standalone image'],
+      ['docker deploy [<tag>]', 'run the published standalone image from GHCR on this machine'],
     ],
     description: [
       'Targets (default hub): hub is the API and the web host on a Linux host; api is the API alone; web is the web host beside a native API on Linux; web-standalone is the web host alone, serving the standalone client; web-mac is the web host on Docker Desktop beside a native API (`start --web docker` runs both halves); obs is the Grafana stack alone, beside a native or containerised hub; standalone is the browser-only site (no server at all): on this machine at http://localhost:8080 (--port to change it), or behind your reverse proxy with --network.',
       "up builds and starts detached; --obs adds the Grafana stack to the hub; for standalone, --network (or BIFROST_DOCKER_NETWORK) joins your reverse proxy's Docker network instead of publishing a port, and anything after -- goes to docker build (e.g. --build-arg LOKI_EXECUTION_ENABLED=false). down -v also deletes the volumes (the obs stack's stored logs and dashboards).",
-      'config checks that every combination still parses, as CI does (needs a .env). smoke runs a built standalone image read-only and checks it, as CI does (default image: bifrost-standalone:latest).',
+      'config checks that every combination still parses, as CI does (needs a .env). smoke runs a built standalone image read-only and checks it, as CI does (default image: bifrost-standalone:latest). deploy pulls the release image from GitHub Container Registry (default tag: latest) and replaces the container on 127.0.0.1:8003, putting the old one back if the new one does not answer: the script a server runs after each release, which needs only Docker (docs/standalone.md, "Deploy a published image"; BIFROST_HOST_PORT, BIFROST_CONTAINER and BIFROST_IMAGE override its defaults).',
       'For a machine without node_modules, docs/docker-linux.md and docs/standalone.md give the plain docker compose command for each target.',
     ],
     options: [
@@ -955,6 +967,7 @@ export const COMMANDS: Command[] = [
       ['docker up -- --remove-orphans', 'upgrade from the pre-PLAN-36 single service'],
       ['docker config', 'every combination parses'],
       ['docker smoke', 'check the standalone image'],
+      ['docker deploy 2.3.0', 'run release 2.3.0 from GHCR, replacing the container'],
     ],
     plan: planDocker,
   },

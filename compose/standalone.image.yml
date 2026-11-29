@@ -1,0 +1,39 @@
+# The standalone Bifrost site from its published image (GitHub Container
+# Registry), for a machine that pulls instead of building: a VPS, or a Docker
+# panel that takes a compose file (paste it, or point it at this file's raw
+# URL). The image is built and pushed by .github/workflows/publish-image.yml
+# after every release. See docs/standalone.md, "Deploy a published image".
+#
+#   docker compose -p bifrost-standalone -f compose/standalone.image.yml up -d
+#
+# compose/standalone.yml is the other way in: it builds the image from source
+# and joins a reverse proxy's Docker network. It pins `name: bifrost`; this file
+# does not, so a panel (or `-p`) names the project.
+#
+# There is nothing to configure at run time. Everything the site starts from
+# (the origin, the editor caps, Loki's policy, ...) was baked in when the image
+# was built, so an `environment:` here would arrive too late. The two settings
+# below are only about where the container listens and which build to run.
+
+services:
+  bifrost-standalone:
+    # latest = the newest release. Pin a release (2.3.0), or its minor line
+    # (2.3, which follows patch releases), to control when a redeploy changes
+    # anything, and to roll back by naming the earlier one.
+    image: ghcr.io/0xsiddhant/bifrost-standalone:${BIFROST_IMAGE_TAG:-latest}
+    # A redeploy pulls first, so `latest` is the newest release, not the one a
+    # previous pull left on this machine.
+    pull_policy: always
+    restart: unless-stopped
+    read_only: true
+    # nginx's pid file and request buffers; nothing else is ever written.
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Loopback only, so nothing but the host's nginx can reach it. The left-hand
+    # port is the one nginx's proxy_pass names (docs/standalone.md, "Behind a
+    # host nginx"). The image's own HEALTHCHECK reports (healthy) in a panel.
+    ports:
+      - '127.0.0.1:${BIFROST_HOST_PORT:-8003}:8080'

@@ -278,6 +278,7 @@ jobs:
           docker compose -f compose/web.yml -f compose/web.bridge.yml --env-file .env config -q
           docker compose -f compose/observability.yml --env-file .env --profile observability config -q
           BIFROST_DOCKER_NETWORK=proxy docker compose -f compose/standalone.yml --env-file .env config -q
+          docker compose -f compose/standalone.image.yml config -q
 
       - name: Standalone smoke test
         if: matrix.image == 'standalone'

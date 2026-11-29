@@ -125,6 +125,17 @@ describe('./bifrost task table', () => {
     expect(() => docker?.plan(['up', 'standalone', '--port', '70000'], ctx)).toThrow(UsageError);
   });
 
+  it('deploys the published standalone image, newest by default or one tag', () => {
+    const docker = COMMANDS.find((c) => c.name === 'docker');
+    expect(docker?.plan(['deploy'], ctx)).toEqual([
+      expect.objectContaining({ cmd: 'bash', args: ['scripts/deploy-standalone.sh'] }),
+    ]);
+    expect(docker?.plan(['deploy', '2.3.0'], ctx)).toEqual([
+      expect.objectContaining({ cmd: 'bash', args: ['scripts/deploy-standalone.sh', '2.3.0'] }),
+    ]);
+    expect(() => docker?.plan(['deploy', '2.3.0', '2.3.1'], ctx)).toThrow(UsageError);
+  });
+
   it('runs the whole Mac setup from one command, and stops the Docker pieces after a foreground run', () => {
     const plan = (name: string, args: string[], platform: NodeJS.Platform = 'darwin') =>
       (COMMANDS.find((c) => c.name === name)?.plan(args, { cwd: ROOT, platform }) ?? []).map(
