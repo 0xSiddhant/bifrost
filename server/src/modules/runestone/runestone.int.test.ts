@@ -386,6 +386,150 @@ describe('runestone module', () => {
     });
   });
 
+  describe('JSON Lines (PLAN-44)', () => {
+    const LINES = '{"id": 1, "big": 9007199254740993}\r\n[2, 1.50]\r\n"three"\r\n';
+
+    it('saves JSONL byte for byte, refuses a bad line, and keeps the format on update', async () => {
+      const save = await inject({
+        method: 'POST',
+        url: '/api/v1/runestone',
+        payload: { name: 'Event Log', content: LINES, format: 'jsonl' },
+      });
+      expect(save.statusCode).toBe(201);
+      const created = save.json();
+      expect(created).toMatchObject({ format: 'jsonl', content: LINES });
+
+      const read = await inject({ method: 'GET', url: `/api/v1/runestone/${created.slug}` });
+      expect(read.json()).toMatchObject({ format: 'jsonl', content: LINES });
+
+      for (const content of ['{"a": 1}\n\n{"b": 2}', '{"a": 1}\r{"b": 2}', '{"a": 1} // c']) {
+        const refused = await inject({
+          method: 'POST',
+          url: '/api/v1/runestone',
+          payload: { content, format: 'jsonl' },
+        });
+        expect(refused.statusCode, content).toBe(422);
+        expect(refused.json()).toMatchObject({
+          error: 'INVALID_JSON',
+          message: 'document is not valid JSONL',
+        });
+      }
+
+      const renamed = await inject({
+        method: 'PUT',
+        url: `/api/v1/runestone/${created.id}`,
+        payload: { name: 'Event Log v2' },
+      });
+      expect(renamed.json()).toMatchObject({ format: 'jsonl', content: LINES });
+
+      // A format-only change re-checks the stored text: three records are not one JSON value.
+      const toJson = await inject({
+        method: 'PUT',
+        url: `/api/v1/runestone/${created.id}`,
+        payload: { format: 'json' },
+      });
+      expect(toJson.statusCode).toBe(422);
+      const kept = await inject({ method: 'GET', url: `/api/v1/runestone/${renamed.json().slug}` });
+      expect(kept.json().format).toBe('jsonl');
+      await inject({ method: 'DELETE', url: `/api/v1/runestone/${created.id}` });
+    });
+
+    it('serves application/jsonl on the raw URL, text to a browser, with CORS and redirects', async () => {
+      const save = await inject({
+        method: 'POST',
+        url: '/api/v1/runestone',
+        payload: { name: 'Raw Lines', content: LINES, format: 'jsonl' },
+      });
+      const created = save.json();
+      const raw = await inject({ method: 'GET', url: `/runestone/api/v1/${created.slug}` });
+      expect(raw.statusCode).toBe(200);
+      expect(raw.headers['content-type']).toBe('application/jsonl; charset=utf-8');
+      expect(raw.headers['access-control-allow-origin']).toBe('*');
+      expect(raw.headers.vary).toBe('Accept');
+      expect(raw.headers['x-content-type-options']).toBe('nosniff');
+      expect(raw.body).toBe(LINES);
+
+      const browser = await inject({
+        method: 'GET',
+        url: `/runestone/api/v1/${created.slug}`,
+        headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+      });
+      expect(browser.headers['content-type']).toBe('text/plain; charset=utf-8');
+      expect(browser.headers['x-content-type-options']).toBe('nosniff');
+      expect(browser.body).toBe(LINES);
+      for (const accept of ['application/jsonl', '*/*', 'text/html, application/jsonl;q=0.9']) {
+        const asked = await inject({
+          method: 'GET',
+          url: `/runestone/api/v1/${created.slug}`,
+          headers: { accept },
+        });
+        expect(asked.headers['content-type'], accept).toBe('application/jsonl; charset=utf-8');
+        expect(asked.body).toBe(LINES);
+      }
+
+      const rename = await inject({
+        method: 'PUT',
+        url: `/api/v1/runestone/${created.id}`,
+        payload: { name: 'Raw Lines v2' },
+      });
+      const stale = await inject({ method: 'GET', url: `/runestone/api/v1/${created.slug}` });
+      expect(stale.statusCode).toBe(301);
+      expect(stale.headers.location).toBe(`/runestone/api/v1/${rename.json().slug}`);
+      expect(stale.headers['access-control-allow-origin']).toBe('*');
+      await inject({ method: 'DELETE', url: `/api/v1/runestone/${created.id}` });
+    });
+
+    it('filters JSONL in the legacy and paged lists, totals included, and lists every format without a filter', async () => {
+      const ids: string[] = [];
+      const seed = [
+        { name: 'Mix Json', format: 'json', content: '{"n":1}', author: 'device-m' },
+        { name: 'Mix Jsonc', format: 'jsonc', content: '{"n":2,}', author: 'device-m' },
+        { name: 'Mix Lines One', format: 'jsonl', content: '1\n2', author: 'device-m' },
+        { name: 'Mix Lines Two', format: 'jsonl', content: '{"n":3}\n', author: 'device-n' },
+      ];
+      for (const doc of seed) {
+        const response = await inject({
+          method: 'POST',
+          url: '/api/v1/runestone',
+          headers: { 'x-bifrost-device': doc.author },
+          payload: { name: doc.name, content: doc.content, format: doc.format },
+        });
+        expect(response.statusCode).toBe(201);
+        ids.push(response.json().id);
+      }
+      const names = (rows: Array<{ name: string }>) => rows.map((row) => row.name).sort();
+
+      const legacy = await inject({ method: 'GET', url: '/api/v1/runestone?q=mix&format=jsonl' });
+      expect(names(legacy.json())).toEqual(['Mix Lines One', 'Mix Lines Two']);
+      const all = await inject({ method: 'GET', url: '/api/v1/runestone?q=mix' });
+      expect(all.json().map((row: { format: string }) => row.format).sort()).toEqual([
+        'json',
+        'jsonc',
+        'jsonl',
+        'jsonl',
+      ]);
+
+      const paged = await inject({
+        method: 'GET',
+        url: '/api/v1/runestone?q=mix&format=jsonl&paged=true&limit=1&sort=name&order=asc',
+      });
+      expect(paged.json()).toMatchObject({ total: 2, limit: 1, offset: 0 });
+      expect(names(paged.json().items)).toEqual(['Mix Lines One']);
+      const second = await inject({
+        method: 'GET',
+        url: '/api/v1/runestone?q=mix&format=jsonl&paged=true&limit=1&offset=1&sort=name&order=asc',
+      });
+      expect(names(second.json().items)).toEqual(['Mix Lines Two']);
+      const withAuthor = await inject({
+        method: 'GET',
+        url: '/api/v1/runestone?q=mix&format=jsonl&author=device-n&paged=true',
+      });
+      expect(withAuthor.json().total).toBe(1);
+
+      for (const id of ids) await inject({ method: 'DELETE', url: `/api/v1/runestone/${id}` });
+    });
+  });
+
   it('bus leg works end-to-end: audit-log records saves and deletes', async () => {
     const saved = await inject({
       method: 'POST',

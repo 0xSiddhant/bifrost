@@ -46,6 +46,15 @@ const STREAMS = new Set(['GET /api/v1/events']);
  */
 const VOLATILE: Record<string, { fields: string[]; reason: string }> = {
   'GET /api/v1/health': { fields: ['uptime'], reason: 'seconds since boot, read at each call' },
+  // Same clock: the two calls straddling a second made them differ (#122's CI).
+  'GET /api/v1/heimdall/stats': {
+    fields: ['uptimeSeconds'],
+    reason: 'whole seconds since boot, read at each call',
+  },
+  'GET /api/v1/heimdall/about': {
+    fields: ['uptimeSeconds'],
+    reason: 'whole seconds since boot, read at each call',
+  },
 };
 
 /** Calls that end the admin session: sent without one, so both answer 401. */
@@ -57,6 +66,17 @@ const SESSION_ENDING = new Set(['POST /api/v1/heimdall/logout', 'POST /api/v1/he
  */
 const GUARD_BODIES: Record<string, Json> = {
   'PATCH /api/v1/offline-mode/settings': { id: 'loki', enabled: false },
+  'DELETE /api/v1/downloads/{id}': {
+    snapshot: {
+      name: 'legacy.txt',
+      parent: null,
+      ext: '.txt',
+      type: 'file',
+      size: 0,
+      mtime: 0,
+      children: [],
+    },
+  },
 };
 
 const operations: Operation[] = Object.entries(spec.paths).flatMap(([template, item]) =>
@@ -89,7 +109,14 @@ describe('legacy unversioned paths (PLAN-37)', () => {
         .replace('{slug}', document || 'no-such-slug')
         // A document kind's merged path (PLAN-38): read by slug, written by id.
         .replace('{key}', operation.method === 'GET' ? document || 'no-such-slug' : 'no-such-id')
-        .replace('{id}', operation.template.includes('/downloads/') ? downloadId : 'no-such-id')
+        .replace(
+          '{id}',
+          operation.template === '/api/v1/downloads/{id}'
+            ? 'AAAAAAAAAAAAAAAA'
+            : operation.template.includes('/downloads/')
+              ? downloadId
+              : 'no-such-id',
+        )
         .replace('{name}', operation.method === 'GET' ? 'staged.txt' : 'no-such-file.txt')
     );
   };

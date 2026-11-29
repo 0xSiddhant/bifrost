@@ -136,6 +136,8 @@ const ERROR_EXAMPLES: Record<string, { error: string; message: string }> = {
 const RAW_EXAMPLES: Record<string, unknown> = {
   'application/json': { name: 'bifrost', replicas: 2 },
   'application/jsonc': '{\n  // where the bridge listens\n  "port": 4646,\n}\n',
+  'application/jsonl':
+    '{"device": "iPad", "seen": 1795426357362}\n{"device": "MacBook", "seen": 1795426360000}\n',
   'text/markdown': '# Trip notes\n\n- Pack the charger\n',
   'application/yaml': 'kind: Deployment\nspec:\n  replicas: 2\n',
   'application/xml':

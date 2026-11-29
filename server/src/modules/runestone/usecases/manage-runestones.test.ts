@@ -331,3 +331,138 @@ describe('Runestone formats (PLAN-42)', () => {
     expect(repo.lastFilter?.format).toBeUndefined();
   });
 });
+
+describe('JSON Lines (PLAN-44)', () => {
+  const LINES = '{"id": 1}\n[2, 3]\n"four"\n5\ntrue\nnull\n';
+
+  /** The refusal a save of `content` as JSONL gets, or null when it saves. */
+  function refusal(content: string): AppError | null {
+    const { repo, bus } = harness();
+    const save = new SaveRunestoneUseCase({ repo, bus, maxDocBytes: 1024 });
+    try {
+      save.execute({ content, format: 'jsonl', authorDeviceId: null });
+      return null;
+    } catch (error) {
+      expect(error).toBeInstanceOf(AppError);
+      return error as AppError;
+    }
+  }
+
+  it('saves one strict JSON value per line, byte for byte, and emits its format', () => {
+    const { repo, bus, events } = harness();
+    const save = new SaveRunestoneUseCase({ repo, bus, maxDocBytes: 1024 });
+    const record = save.execute({ content: LINES, format: 'jsonl', authorDeviceId: null });
+    expect(record).toMatchObject({ format: 'jsonl', content: LINES });
+    expect(repo.findById(record.id)?.format).toBe('jsonl');
+    expect(events[0]?.payload).toMatchObject({ runestone: { format: 'jsonl' } });
+  });
+
+  it('accepts LF, CRLF, no final line break, and escaped line breaks in strings', () => {
+    for (const content of [
+      '{"a": 1}\r\n{"b": 2}\r\n',
+      '{"a": 1}\n{"b": 2}',
+      '  {"a": 1}  \n',
+      '{"text": "one\\ntwo\\r\\n"}',
+      '"\\ud83d\\ude00"\n"😀"',
+    ]) {
+      expect(refusal(content), JSON.stringify(content)).toBeNull();
+    }
+  });
+
+  it('refuses what JSONL does not allow, all or nothing, with the shared 422 code', () => {
+    for (const content of [
+      '{"a": 1}\n\n{"b": 2}', // a blank line
+      '{"a": 1}\n  \t\n', // a whitespace-only one
+      '{"a": 1}\n\n', // two final line breaks: the second ends a blank record
+      '\n', // nothing but a blank record
+      '{"a": 1}\r{"b": 2}', // a bare CR is not a separator
+      '{"a": 1}\r', // nor at the end
+      '﻿{"a": 1}', // a byte-order mark
+      '"\ud800"', // an unpaired surrogate UTF-8 cannot carry
+      '{"a": 1} // note', // JSONC
+      '{"a": 1,}',
+      "{'a': 1}", // JSON5
+      '{\n  "a": 1\n}', // a value spanning lines
+      '{"ok": 1}\n{"bad" 2}\n{"ok": 3}', // one bad line refuses the whole document
+    ]) {
+      const error = refusal(content);
+      expect(error, JSON.stringify(content)).not.toBeNull();
+      expect(error?.statusCode).toBe(422);
+      expect(error?.code).toBe('INVALID_JSON');
+      expect(error?.message).toBe('document is not valid JSONL');
+    }
+  });
+
+  it('caps the whole document, not each line', () => {
+    const { repo, bus } = harness();
+    const save = new SaveRunestoneUseCase({ repo, bus, maxDocBytes: 32 });
+    const lines = Array.from({ length: 8 }, (_, i) => `${i}`).join('\n');
+    expect(save.execute({ content: lines, format: 'jsonl', authorDeviceId: null }).format).toBe(
+      'jsonl',
+    );
+    try {
+      save.execute({ content: `${'1\n'.repeat(20)}`, format: 'jsonl', authorDeviceId: null });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as AppError).statusCode).toBe(413);
+    }
+  });
+
+  it('keeps JSONL on an update that names no format, and revalidates a format-only change', () => {
+    const { repo, bus } = harness();
+    const deps = { repo, bus, maxDocBytes: 1024 };
+    const saved = new SaveRunestoneUseCase(deps).execute({
+      content: LINES,
+      format: 'jsonl',
+      authorDeviceId: null,
+    });
+    const update = new UpdateRunestoneUseCase(deps);
+    expect(update.execute({ id: saved.id, name: 'Renamed' }).format).toBe('jsonl');
+    expect(update.execute({ id: saved.id, content: '{"a": 1}\n{"b": 2}' }).format).toBe('jsonl');
+    // Two records are not one JSON document: the switch is refused, nothing written.
+    expect(() => update.execute({ id: saved.id, format: 'json' })).toThrow(
+      'document is not valid JSON',
+    );
+    expect(repo.findById(saved.id)).toMatchObject({ format: 'jsonl' });
+
+    // And the other way: a one-line JSON document is a one-record JSONL one,
+    // a pretty-printed one is not.
+    const json = new SaveRunestoneUseCase(deps).execute({
+      content: '{"a": 1}',
+      authorDeviceId: null,
+    });
+    expect(update.execute({ id: json.id, format: 'jsonl' }).format).toBe('jsonl');
+    const pretty = new SaveRunestoneUseCase(deps).execute({
+      content: '{\n  "a": 1\n}',
+      authorDeviceId: null,
+    });
+    expect(() => update.execute({ id: pretty.id, format: 'jsonl' })).toThrow(
+      'document is not valid JSONL',
+    );
+  });
+
+  it('switches a document saved under a larger cap to JSONL without re-checking its size', () => {
+    const { repo, bus } = harness();
+    const big = JSON.stringify({ pad: 'x'.repeat(100) });
+    const saved = new SaveRunestoneUseCase({ repo, bus, maxDocBytes: 1024 }).execute({
+      content: big,
+      authorDeviceId: null,
+    });
+    const update = new UpdateRunestoneUseCase({ repo, bus, maxDocBytes: 16 });
+    expect(update.execute({ id: saved.id, format: 'jsonl' })).toMatchObject({
+      format: 'jsonl',
+      content: big,
+    });
+  });
+
+  it('passes a JSONL filter to the repository', () => {
+    const { repo } = harness();
+    const list = new ListRunestonesUseCase(repo, PAGING);
+    list.execute({ format: 'jsonl' });
+    expect(repo.lastFilter?.format).toBe('jsonl');
+    list.executePage({ format: 'jsonl' });
+    expect(repo.lastFilter?.format).toBe('jsonl');
+    list.execute({ format: 'ndjson' });
+    expect(repo.lastFilter?.format).toBeUndefined();
+  });
+});

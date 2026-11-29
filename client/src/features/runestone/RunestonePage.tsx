@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -16,11 +15,20 @@ import {
   FORMAT_FILE,
   JSON_FORMATS,
   asJsonFormat,
+  decodeJsonlFile,
   formatJson,
+  formatJsonl,
+  isValidJsonl,
   jsonStats,
+  jsonlLineAt,
+  jsonlLineStart,
+  jsonlToJsonArray,
   minifyJson,
+  minifyJsonl,
   parseJsonValue,
+  parseJsonl,
   pathAt,
+  recordText,
   sortJsonKeys,
   toStrictJson,
   unescapeEmbedded,
@@ -31,8 +39,8 @@ import {
 import { log } from '../../core/log';
 import { jsonToJs } from '../../core/js';
 import { relicTitle } from '../../core/relicNames';
-import { useDraftCache, showsRestore, type ScratchDraft } from '../../core/draftCache';
-import { takeLeftOpen } from '../../core/draftReturn';
+import { useDocumentDrafts } from '../../core/documentDrafts';
+import { legacyTextParse, type TextDraft } from '../../core/drafts/documents';
 import { takeRunestoneSeed } from '../../core/runestoneSeed';
 import { putBrotliSeed } from '../../core/brotliSeed';
 import { ApiError, HubUnavailableError, isHubClosed } from '../../core/api';
@@ -43,6 +51,7 @@ import { Card } from '../../core/ui/Card';
 import { PanelFontControl, UndoRedoControl } from '../../core/ui/PanelControls';
 import { JsonEditor, type JsonEditorHandle } from '../../core/ui/JsonEditor';
 import { Toast } from '../../core/ui/Toast';
+import { DraftNotices } from '../../core/ui/DraftNotices';
 import { AlertIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon } from '../../core/ui/icons';
 import {
   fetchRunestone,
@@ -50,25 +59,42 @@ import {
   saveRunestone,
   updateRunestone,
 } from '../../core/runestone';
-import { clearDraft, loadDraft, saveDraft, type RunestoneDraft } from './draft';
 import { TreeView } from '../../core/ui/TreeView';
+import { RecordNavigator } from './RecordNavigator';
 import './runestone.css';
 
-const EDITOR_PLACEHOLDER = 'Paste, type, or drop a .json or .jsonc file to carve it…';
+const EDITOR_PLACEHOLDER = 'Paste, type, or drop a .json, .jsonc or .jsonl file to carve it…';
 
-/** Why Unescape is off in JSONC: it rebuilds the text and would lose the comments. */
-const UNESCAPE_JSONC_REASON =
-  'Unescape works on strict JSON only: it rebuilds the document and would drop its comments';
+/**
+ * Why Unescape is off outside strict JSON: in JSONC it rebuilds the text and
+ * would lose the comments; in JSONL there is no one document to unwrap.
+ */
+const UNESCAPE_REASON: Partial<Record<JsonFormat, string>> = {
+  jsonc: 'Unescape works on strict JSON only: it rebuilds the document and would drop its comments',
+  jsonl:
+    'Unescape works on one JSON document, and JSONL holds one per line: ' +
+    'copy a record and unescape it as JSON',
+};
+
+/** Why Copy as JS is off in JSONL: a JS literal is one value, and JSONL has many. */
+const COPY_AS_JS_JSONL_REASON =
+  'Copy as JS makes one object literal, and JSONL holds one value per line: ' +
+  'use Copy as JSON array, or copy a record';
+
+/** Why the fold buttons are off in JSONL. */
+const FOLD_JSONL_REASON = 'Each JSONL record is one line: there is nothing to fold';
 
 /** The format a file's name or type says it is, or null when it says neither. */
 function formatOfFile(name: string, type: string): JsonFormat | null {
+  if (/\.jsonl$/i.test(name) || type === 'application/jsonl') return 'jsonl';
   if (/\.jsonc$/i.test(name) || type === 'application/jsonc') return 'jsonc';
   if (/\.json$/i.test(name) || type === 'application/json') return 'json';
   return null;
 }
 
-/** Identifies this editor's buffer to `core/draftReturn`. */
-const DRAFT_ID = 'runestone';
+/** The pre-PLAN-43 single-slot draft, offered once if it holds anything. */
+const LEGACY_DRAFT = legacyTextParse((text) => text.trim() === '');
+const worthOffering = (draft: TextDraft) => draft.text.trim() !== '';
 
 /** Debounce heavy derived work (validate/stats on up-to-2MB docs) off the keystroke path. */
 function useDebounced<T>(value: T, delayMs: number): T {
@@ -132,19 +158,52 @@ export function RunestonePage() {
   // Baked in at build time (PLAN-35): known before the first render.
   const config = RUNESTONE_CONFIG;
   const [notice, setNotice] = useState<{ kind: 'ok' | 'danger'; message: string } | null>(null);
-  const [restorable, setRestorable] = useState<RunestoneDraft | null>(null);
   const [cursor, setCursor] = useState(0);
   const editorRef = useRef<JsonEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Load (or fail to find) the document a slug URL names.
+  const isScratch = phase === 'new' && docId === null;
+  const blank = text.trim() === '';
+  const dirty =
+    snapshot === null
+      ? text.trim() !== ''
+      : snapshot.title !== title || snapshot.text !== text || snapshot.format !== format;
+  // Unsaved work kept per tab and workspace (PLAN-43): the scratch editor
+  // while it holds anything, a saved document while it has unsaved changes.
+  const drafts = useDocumentDrafts({
+    feature: 'runestone',
+    isScratch,
+    phase,
+    docId,
+    title,
+    text,
+    format,
+    blank,
+    dirty,
+    worth: worthOffering,
+    legacy: LEGACY_DRAFT,
+  });
+  const ready = drafts.ready;
+
+  // Load (or fail to find) the document a slug URL names, once this tab's
+  // draft identity is settled, so its own working copy can come back with it.
   useEffect(() => {
     if (!slug) {
+      // Leaving a saved document for the scratch editor (a nav link, Back):
+      // its text is not scratch work. Start blank; this tab's own scratch
+      // draft, a hand-off or an offer fills it next.
+      if (docId !== null || phase !== 'new') {
+        setTitle(relicTitle());
+        setText('');
+        setFormat('json');
+      }
       setPhase('new');
       setDocId(null);
       setSnapshot(null);
+      drafts.reset();
       return;
     }
+    if (!ready) return;
     let cancelled = false;
     setPhase('loading');
     fetchRunestone(slug)
@@ -155,11 +214,13 @@ export function RunestonePage() {
           return;
         }
         const docFormat = asJsonFormat(doc.format);
+        // This tab's unsaved edits to it come back as unsaved edits, never saved.
+        const own = drafts.loaded({ ...doc, format: docFormat });
         setDocId(doc.id);
-        setTitle(doc.name);
-        setText(doc.content);
-        setFormat(docFormat);
         setSnapshot({ title: doc.name, text: doc.content, format: docFormat });
+        setTitle(own ? own.title : doc.name);
+        setText(own ? own.text : doc.content);
+        setFormat(own ? asJsonFormat(own.format) : docFormat);
         setPhase('saved');
         // The API 301s stale slugs; fix the address bar to the canonical one.
         if (doc.slug !== slug) navigate(`/runestone/${doc.slug}`, { replace: true });
@@ -173,62 +234,40 @@ export function RunestonePage() {
     return () => {
       cancelled = true;
     };
-    // navigate identity churns; slug is the real dependency
-  }, [slug]);
-
-  const isScratch = phase === 'new' && docId === null;
+    // navigate identity churns; slug (and the drafts being ready) are the real dependencies
+  }, [slug, ready]);
 
   // On arriving at the scratch editor, in order of how directly the person
   // asked for it:
   //   1. a hand-off from another tool (Groot's "Open in Runestone") — a
-  //      document they just asked for, so it opens rather than offering to;
-  //   2. a buffer left open by a navigation inside this page's lifetime —
-  //      leaving to convert something in Groot and coming back is one task;
-  //   3. a draft from an earlier page load, which is still only *offered*,
-  //      because opening the tool fresh must not silently refill it.
+  //      document they just asked for, so it opens over anything else;
+  //   2. this tab's own scratch draft — a reload, or a return from another
+  //      tool, is the same piece of work, so it simply comes back;
+  //   3. otherwise another tab's draft, or the one saved before the update,
+  //      may be offered (`useDraftOffer`), never filled in unasked.
   useEffect(() => {
-    if (!isScratch) return;
+    if (!isScratch || !ready) return;
+    const arrival = drafts.enterScratch();
+    if (!arrival.first) return;
     const seed = takeRunestoneSeed();
     if (seed) {
       setText(seed.text);
       setFormat(seed.format ?? 'json');
       if (seed.title) setTitle(seed.title);
       setView('code');
-      setRestorable(null);
+      drafts.offerScratch(false);
       return;
     }
-    const draft = loadDraft();
-    if (!draft || draft.text.trim() === '') return;
-    if (takeLeftOpen(DRAFT_ID)) {
-      setTitle((current) => draft.title || current);
-      setText(draft.text);
-      setFormat(draft.format);
-    } else {
-      setRestorable(draft);
+    const own = arrival.own;
+    if (own && own.text.trim() !== '') {
+      setTitle((current) => own.title || current);
+      setText(own.text);
+      setFormat(asJsonFormat(own.format));
+      drafts.offerScratch(false);
+      return;
     }
-  }, [isScratch]);
-
-  // The cache mirrors the scratch buffer, so a refresh mid-edit loses nothing,
-  // and leaving flushes it and marks it left open for the silent return above.
-  // Saving clears the draft deliberately and flips `isScratch` before leaving,
-  // so a saved document cannot resurrect it.
-  const blank = text.trim() === '';
-  // The cache knows title and text; the format rides along with them. An
-  // earlier visit's draft that is re-written while on offer keeps its own.
-  const saveFormatDraft = useCallback(
-    (draft: ScratchDraft) => saveDraft({ format, ...draft }),
-    [format],
-  );
-  useDraftCache({
-    isScratch,
-    title,
-    text,
-    blank,
-    offered: restorable,
-    save: saveFormatDraft,
-    clear: clearDraft,
-    returnId: DRAFT_ID,
-  });
+    drafts.offerScratch(true);
+  }, [isScratch, ready]);
 
   useEffect(() => {
     if (!notice) return;
@@ -237,9 +276,20 @@ export function RunestonePage() {
   }, [notice]);
 
   const debouncedText = useDebounced(text, 300);
+  // JSON Lines (PLAN-44): every physical line, each checked as one record.
+  // The issues are this parse's, so the list, the navigator and the lint agree.
+  const jsonl = useMemo(
+    () => (format === 'jsonl' && debouncedText.trim() !== '' ? parseJsonl(debouncedText) : null),
+    [format, debouncedText],
+  );
   const issues: JsonIssue[] = useMemo(
-    () => (debouncedText.trim() === '' ? [] : validateJson(debouncedText, format)),
-    [debouncedText, format],
+    () =>
+      debouncedText.trim() === ''
+        ? []
+        : jsonl
+          ? jsonl.issues
+          : validateJson(debouncedText, format),
+    [debouncedText, format, jsonl],
   );
   const stats = useMemo(() => jsonStats(debouncedText, format), [debouncedText, format]);
   const empty = debouncedText.trim() === '';
@@ -254,10 +304,38 @@ export function RunestonePage() {
       validateJson(debouncedText, 'jsonc').length === 0,
     [format, empty, issues, debouncedText],
   );
-  const parsed: unknown = useMemo(
-    () => (view === 'tree' && valid ? parseJsonValue(debouncedText, format) : undefined),
-    [view, valid, debouncedText, format],
+  // Strict JSON that only fails because it holds several values, one a line:
+  // the same offer, for JSONL.
+  const validAsJsonl = useMemo(
+    () =>
+      format === 'json' &&
+      !empty &&
+      issues.length > 0 &&
+      !validAsJsonc &&
+      debouncedText.trim().includes('\n') &&
+      isValidJsonl(debouncedText),
+    [format, empty, issues, validAsJsonc, debouncedText],
   );
+
+  // The Record Navigator's line (PLAN-44): in Code view it follows the
+  // cursor, in Tree view it is the one picked there. Always a line that exists.
+  const [recordLineState, setRecordLine] = useState(1);
+  const lineCount = jsonl?.lines.length ?? 0;
+  const recordLine = Math.min(Math.max(recordLineState, 1), Math.max(lineCount, 1));
+  // Another document (or a new one) starts at its first line.
+  useEffect(() => setRecordLine(1), [docId, isScratch]);
+  const currentRecord = jsonl?.lines[recordLine - 1] ?? null;
+
+  const parsed: unknown = useMemo(() => {
+    if (view !== 'tree') return undefined;
+    if (format === 'jsonl') {
+      // Only the current line: one record is the value there is to show, and
+      // it shows even while another line is broken.
+      const record = currentRecord ? recordText(debouncedText, currentRecord) : null;
+      return record === null ? undefined : parseJsonValue(record, 'json');
+    }
+    return valid ? parseJsonValue(debouncedText, format) : undefined;
+  }, [view, valid, debouncedText, format, currentRecord]);
 
   const maxBytes = config.maxDocKb * 1024;
   const overCap = maxBytes !== null && stats.bytes > maxBytes;
@@ -265,20 +343,32 @@ export function RunestonePage() {
   const debouncedCursor = useDebounced(cursor, 150);
   const cursorPath = useMemo(() => {
     if (view !== 'code' || empty) return null;
-    return pathAt(debouncedText, Math.min(debouncedCursor, debouncedText.length));
-  }, [view, empty, debouncedText, debouncedCursor]);
+    return pathAt(debouncedText, Math.min(debouncedCursor, debouncedText.length), format);
+  }, [view, empty, debouncedText, debouncedCursor, format]);
 
-  const dirty =
-    snapshot === null
-      ? text.trim() !== ''
-      : snapshot.title !== title || snapshot.text !== text || snapshot.format !== format;
+  // In Code view the navigator follows the cursor's line. It re-reads it when
+  // another document opens too: the reset to line 1 above must not outlive
+  // Code view, where the cursor (reported again by a remounted editor) is the
+  // truth.
+  useEffect(() => {
+    if (view !== 'code' || !jsonl) return;
+    const line = jsonlLineAt(jsonl, Math.min(debouncedCursor, debouncedText.length));
+    if (line) setRecordLine(line.line);
+  }, [view, jsonl, debouncedCursor, debouncedText, docId, isScratch]);
+
   // The size cap is about the text. A saved document whose text has not
   // changed can still be renamed or switched between JSON and JSONC even past
   // a cap lowered since it was saved: the update then carries no content, and
   // the server checks the stored text in the new format, not its size.
   const textChanged = snapshot === null || snapshot.text !== text;
+  // While local edits and a newer server copy disagree, nothing is saved
+  // until the person picks one: Save would overwrite the server's.
   const canSave =
-    valid && (!overCap || !textChanged) && !saving && (snapshot === null || dirty);
+    valid &&
+    (!overCap || !textChanged) &&
+    !saving &&
+    (snapshot === null || dirty) &&
+    !drafts.conflict;
 
   const ok = (message: string) => setNotice({ kind: 'ok', message });
   const fail = (message: string) => setNotice({ kind: 'danger', message });
@@ -290,13 +380,13 @@ export function RunestonePage() {
       if (docId === null) {
         const doc = await saveRunestone({ name: title, content: text, format });
         const savedFormat = asJsonFormat(doc.format);
+        // Saved: this tab's scratch draft has done its job.
+        drafts.saved({ ...doc, format: savedFormat }, 'scratch');
         setDocId(doc.id);
         setTitle(doc.name);
         setFormat(savedFormat);
         setSnapshot({ title: doc.name, text: doc.content, format: savedFormat });
         setPhase('saved');
-        clearDraft();
-        setRestorable(null);
         navigate(`/runestone/${doc.slug}`, { replace: true });
         ok('Runestone carved');
       } else {
@@ -306,6 +396,7 @@ export function RunestonePage() {
           format,
         });
         const savedFormat = asJsonFormat(doc.format);
+        drafts.saved({ ...doc, format: savedFormat }, 'doc');
         setTitle(doc.name);
         setFormat(savedFormat);
         setSnapshot({ title: doc.name, text: doc.content, format: savedFormat });
@@ -332,12 +423,49 @@ export function RunestonePage() {
     }
   };
 
+  /**
+   * A JSONL transform (PLAN-44): every record rewritten on its own line, or
+   * nothing at all. Null from valid input means the transform refused its own
+   * output — it should not happen, and the document is the clue.
+   */
+  const applyJsonl = (
+    transform: (text: string) => string | null,
+    action: string,
+    done?: string,
+  ): void => {
+    const next = transform(text);
+    if (next !== null) {
+      setText(next);
+      if (done) ok(done);
+      return;
+    }
+    if (!isValidJsonl(text)) {
+      fail(`Fix the errors first — ${action} needs every line to be a valid record.`);
+      return;
+    }
+    log.warn(`runestone: JSONL ${action} refused its own output (${text.length} chars)`, {
+      module: 'runestone',
+    });
+    fail(`Nothing was changed: a record could not be kept exactly as written.`);
+  };
+
   // Format keeps every comment (the formatter only moves whitespace); Minify
-  // keeps them in JSONC, with a line break after a line comment.
-  const applyFormat = () => setText((current) => formatJson(current));
-  const applyMinify = () => setText((current) => minifyJson(current, format));
+  // keeps them in JSONC, with a line break after a line comment. JSONL formats
+  // and minifies each record on its own line.
+  const applyFormat = () => {
+    if (format === 'jsonl') applyJsonl(formatJsonl, 'formatting');
+    else setText((current) => formatJson(current));
+  };
+  const applyMinify = () => {
+    if (format === 'jsonl') applyJsonl(minifyJsonl, 'minifying');
+    else setText((current) => minifyJson(current, format));
+  };
 
   const applySortKeys = () => {
+    if (format === 'jsonl') {
+      applyJsonl((current) => sortJsonKeys(current, 'jsonl'), 'sorting', 'Keys sorted A→Z');
+      return;
+    }
     const sorted = sortJsonKeys(text, format);
     if (sorted !== null) {
       setText(sorted);
@@ -356,9 +484,10 @@ export function RunestonePage() {
   };
 
   const applyUnescape = () => {
-    // Off in JSONC, but still reachable, so a click (or Enter) says why.
-    if (format === 'jsonc') {
-      fail(`${UNESCAPE_JSONC_REASON}.`);
+    // Off in JSONC and JSONL, but still reachable, so a click (or Enter) says why.
+    const unavailable = UNESCAPE_REASON[format];
+    if (unavailable) {
+      fail(`${unavailable}.`);
       return;
     }
     const inner = unescapeEmbedded(text.trim());
@@ -380,6 +509,10 @@ export function RunestonePage() {
   // only on Valid JSON ✓, so it's safe by construction. A JSONC document is
   // read through its strict form; the buffer is never touched.
   const copyAsJs = async () => {
+    if (format === 'jsonl') {
+      fail(`${COPY_AS_JS_JSONL_REASON}.`);
+      return;
+    }
     try {
       const strict = format === 'jsonc' ? toStrictJson(text) : text;
       if (strict === null) throw new Error('not valid JSONC');
@@ -404,13 +537,47 @@ export function RunestonePage() {
     else fail('Copy was blocked by the browser.');
   };
 
+  // JSONL → one JSON array (PLAN-44), for a consumer that wants a single
+  // document. The records go in as written — raw tokens kept — and the result
+  // is checked against them; it is a copy, and the buffer stays JSONL.
+  const copyAsJsonArray = async () => {
+    const array = jsonlToJsonArray(text);
+    if (array === null) {
+      if (isValidJsonl(text)) {
+        log.warn(`runestone: Copy as JSON array refused its own output (${text.length} chars)`, {
+          module: 'runestone',
+        });
+        fail('Not copied: the array could not be checked against the records.');
+      } else {
+        fail('Fix the errors first — Copy as JSON array needs every line to be a valid record.');
+      }
+      return;
+    }
+    const count = parseJsonl(text).lines.length;
+    const noun = count === 1 ? 'record' : 'records';
+    if (await copyText(array)) ok(`Copied ${count} ${noun} as a JSON array`);
+    else fail('Copy was blocked by the browser.');
+  };
+
+  // One record, exactly as written on its line (PLAN-44). Read from the live
+  // buffer, so it is the line on screen, not the 300ms-old copy.
+  const copyRecord = async () => {
+    const line = parseJsonl(text).lines[recordLine - 1];
+    const record = line ? recordText(text, line) : null;
+    if (record === null) {
+      fail(`Line ${recordLine} is not a valid record.`);
+      return;
+    }
+    if (await copyText(record)) ok(`Line ${recordLine} copied`);
+    else fail('Copy was blocked by the browser.');
+  };
+
   // The switch (PLAN-42). Only the mode changes: the editor's language and
   // lint, the checks and the save. The buffer is left exactly as it is.
   const changeFormat = (next: JsonFormat) => {
     if (next === format) return;
     setFormat(next);
   };
-
 
   // Hand-off, not an import (PLAN-25): the Brotli page reads this seed once on
   // mount and compresses it straight away, so no feature imports another. The
@@ -424,8 +591,7 @@ export function RunestonePage() {
   const clearDocument = () => {
     if (!window.confirm('Clear the document? The cached draft is removed too.')) return;
     setText('');
-    clearDraft();
-    setRestorable(null);
+    drafts.clear();
   };
 
   const copyPath = async (path: string) => {
@@ -440,18 +606,56 @@ export function RunestonePage() {
     else fail('Copy was blocked by the browser.');
   };
 
-  // Jump after the editor exists — switching tree→code mounts it on the next render.
-  const [pendingJump, setPendingJump] = useState<number | null>(null);
+  // Jump after the editor exists — switching tree→code mounts it on the next
+  // render. A jump to an error focuses the editor; restoring where the cursor
+  // was does not.
+  const [pendingJump, setPendingJump] = useState<{ offset: number; focus: boolean } | null>(
+    null,
+  );
   useEffect(() => {
     if (view === 'code' && pendingJump !== null) {
-      editorRef.current?.gotoOffset(pendingJump);
+      if (pendingJump.focus) editorRef.current?.gotoOffset(pendingJump.offset);
+      else editorRef.current?.placeCursor(pendingJump.offset);
       setPendingJump(null);
     }
   }, [view, pendingJump]);
 
   const gotoIssue = (issue: JsonIssue) => {
+    if (jsonl) {
+      const line = jsonlLineAt(jsonl, issue.offset);
+      if (line) setRecordLine(line.line);
+    }
     setView('code');
-    setPendingJump(issue.offset);
+    setPendingJump({ offset: issue.offset, focus: true });
+  };
+
+  // A line picked in the navigator: in Code view the cursor moves to it (and
+  // the navigator follows the cursor); in Tree view it is the record shown.
+  // The cursor is placed, not focused: focus stays on the navigator, so a
+  // second Enter or Space steps again instead of typing into the record, and a
+  // phone keeps its keyboard down. The line's offset is read from the live
+  // buffer, since an edit in the last 300 ms moved every line after it.
+  const goToRecordLine = (target: number) => {
+    if (!jsonl?.lines[target - 1]) return;
+    setRecordLine(target);
+    if (view !== 'code') return;
+    const from = jsonlLineStart(text, target);
+    if (from !== null) editorRef.current?.placeCursor(from);
+  };
+
+  // Back to Code from Tree on JSONL. Tree view unmounted the editor, and the
+  // new one opens at offset 0 while `cursor` still holds the old editor's
+  // position, so the cursor is always put back on the record Tree view was
+  // showing: at its old column when it was on that line, else the line's start.
+  // Otherwise the navigator (and Copy record) would name one line while the
+  // cursor sat on another (Codex on #127).
+  const showCode = () => {
+    if (view === 'code') return;
+    if (jsonl && currentRecord) {
+      const sameLine = jsonlLineAt(jsonl, cursor)?.line === currentRecord.line;
+      setPendingJump({ offset: sameLine ? cursor : currentRecord.from, focus: false });
+    }
+    setView('code');
   };
 
   const gotoNextIssue = (direction: 1 | -1) => {
@@ -466,26 +670,51 @@ export function RunestonePage() {
   };
 
   // The file says which format it is: `.jsonc` opens as JSONC even when its
-  // contents happen to be strict JSON, and `.json` as JSON. A file that says
-  // neither keeps the current mode.
-  const importText = async (name: string, type: string, content: string, sizeBytes: number) => {
+  // contents happen to be strict JSON, `.jsonl` as JSONL even when it holds a
+  // single record, and `.json` as JSON. A file that says neither keeps the
+  // current mode.
+  const importFile = async (file: File) => {
     const maxBytes = config.maxDocKb * 1024;
-    if (maxBytes !== null && sizeBytes > maxBytes) {
+    if (maxBytes !== null && file.size > maxBytes) {
       fail(`That file is over the ${formatBytes(maxBytes)} limit.`);
       return;
     }
-    const fileFormat = formatOfFile(name, type);
+    const fileFormat = formatOfFile(file.name, file.type);
+    const target = fileFormat ?? format;
+    let content: string;
+    let bom = false;
+    if (target === 'jsonl') {
+      // JSONL is read from the bytes: `File.text()` would quietly replace
+      // bytes that are not UTF-8 and drop a byte-order mark, and the editor
+      // would turn a bare CR into a line break. Each is reported instead.
+      const decoded = decodeJsonlFile(await file.arrayBuffer());
+      if (!decoded.ok) {
+        fail(`${file.name} was not imported: ${decoded.reason}.`);
+        return;
+      }
+      content = decoded.text;
+      bom = decoded.bom;
+    } else {
+      content = await file.text();
+    }
     setText(content);
     if (fileFormat) setFormat(fileFormat);
-    const base = name.replace(/\.jsonc?$/i, '').trim();
+    const base = file.name.replace(/\.json[cl]?$/i, '').trim();
     if (base) setTitle(base);
-    ok(`Imported ${name}${fileFormat ? ` as ${FORMAT_FILE[fileFormat].label}` : ''}`);
+    const as = fileFormat ? ` as ${FORMAT_FILE[fileFormat].label}` : '';
+    if (bom) {
+      fail(
+        `Imported ${file.name}${as}, but it starts with a byte-order mark, which JSONL does not allow.`,
+      );
+    } else {
+      ok(`Imported ${file.name}${as}`);
+    }
   };
 
   const onPickFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (file) await importText(file.name, file.type, await file.text(), file.size);
+    if (file) await importFile(file);
   };
 
   const onDrop = async (event: DragEvent) => {
@@ -493,30 +722,39 @@ export function RunestonePage() {
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
     if (formatOfFile(file.name, file.type) === null) {
-      fail('Only .json and .jsonc files can be dropped here.');
+      fail('Only .json, .jsonc and .jsonl files can be dropped here.');
       return;
     }
-    await importText(file.name, file.type, await file.text(), file.size);
+    await importFile(file);
   };
 
   const exportDocument = () =>
     saveText(text, exportFilename(title, format), FORMAT_FILE[format].mimeType);
 
-  const restoreDraft = () => {
-    if (!restorable) return;
-    setTitle(restorable.title || title);
-    setText(restorable.text);
-    setFormat(restorable.format);
-    setRestorable(null);
+  // Another tab's draft, or the pre-update one, taken into this tab (once).
+  // On a saved document it is a working copy like this tab's own: checked
+  // against the server copy it was edited from.
+  const restoreDraft = async () => {
+    const restored = await drafts.restore();
+    if (!restored) return;
+    setTitle((current) => restored.title || current);
+    setText(restored.text);
+    setFormat(asJsonFormat(restored.format));
     setView('code');
   };
 
-  const dismissDraft = () => {
-    clearDraft();
-    setRestorable(null);
+  // The server copy changed after this tab's edits: keep the edits (they now
+  // count as changes to the current server copy), or take the server's.
+  const takeServerVersion = () => {
+    const server = drafts.takeServer();
+    if (!server) return;
+    setTitle(server.name);
+    setText(server.content);
+    setFormat(asJsonFormat(server.format));
   };
 
   const carveFromSlug = () => {
+    drafts.reset();
     setPhase('new');
     setDocId(null);
     setSnapshot(null);
@@ -535,6 +773,11 @@ export function RunestonePage() {
   const startNew = () => {
     if (dirty && !window.confirm('Start a new runestone? Unsaved changes to this one are lost.'))
       return;
+    // New discards this workspace's unsaved buffer, so its draft goes with it:
+    // only this tab's, and only this workspace's. Leaving a saved document
+    // for the scratch editor brings back this tab's scratch draft, if any.
+    drafts.clear();
+    drafts.reset();
     setPhase('new');
     setDocId(null);
     setSnapshot(null);
@@ -542,16 +785,13 @@ export function RunestonePage() {
     setFormat('json');
     setTitle(relicTitle());
     setNotice(null);
-    // The cached draft backs up the buffer being left behind, so keeping it
-    // would have the restore prompt offer back exactly what New discarded.
-    clearDraft();
-    setRestorable(null);
     if (slug) navigate('/runestone');
   };
 
   const canTransform = valid && !overCap;
+  const unescapeReason = UNESCAPE_REASON[format];
 
-  if (phase === 'loading') {
+  if (phase === 'loading' || !ready) {
     return <div className="page-loading caption">Reading the stone…</div>;
   }
 
@@ -572,7 +812,10 @@ export function RunestonePage() {
             </p>
             <div className="row">
               <Button onClick={carveFromSlug}>Carve it now</Button>
-              <Button variant="ghost" onClick={() => hubNavigate(navigate, '/pensieve?type=runestone')}>
+              <Button
+                variant="ghost"
+                onClick={() => hubNavigate(navigate, '/pensieve?type=runestone')}
+              >
                 Back to the Pensieve
               </Button>
             </div>
@@ -596,7 +839,7 @@ export function RunestonePage() {
               onChange={(event) => setTitle(event.target.value)}
             />
           </h2>
-          <p>Validate, explore, and shape JSON or JSONC. The title names your export.</p>
+          <p>Validate, explore, and shape JSON, JSONC or JSONL. The title names your export.</p>
         </div>
         <div className="rune-head-actions">
           <Button
@@ -620,19 +863,18 @@ export function RunestonePage() {
         className="stack rune-workspace panel-scope"
         style={{ '--panel-font': `${font.px}px` } as CSSProperties}
       >
-        {showsRestore(restorable, blank) && (
-          <Toast kind="info">
-            <span className="rune-restore">
-              Restore the draft from your last visit?
-              <Button size="sm" onClick={restoreDraft}>
-                Restore
-              </Button>
-              <Button size="sm" variant="ghost" onClick={dismissDraft}>
-                Dismiss
-              </Button>
-            </span>
-          </Toast>
-        )}
+        <DraftNotices
+          offer={drafts.offer}
+          blank={drafts.showOffer}
+          busy={drafts.offerBusy}
+          onRestore={() => void restoreDraft()}
+          onDismiss={drafts.dismissOffer}
+          offerError={drafts.offerError}
+          conflict={drafts.conflict}
+          onKeepLocal={drafts.keepLocal}
+          onUseServer={takeServerVersion}
+          writeError={drafts.writeError}
+        />
 
         {overCap && maxBytes !== null && (
           <Toast kind="danger">
@@ -672,34 +914,56 @@ export function RunestonePage() {
               <Button size="sm" variant="ghost" disabled={!canTransform} onClick={applySortKeys}>
                 Sort keys
               </Button>
-              {/* In JSONC it is aria-disabled, not disabled: a disabled button
-                  cannot be focused, so its reason would reach no keyboard,
-                  screen-reader or touch user. */}
+              {/* In JSONC and JSONL it is aria-disabled, not disabled: a
+                  disabled button cannot be focused, so its reason would reach
+                  no keyboard, screen-reader or touch user. */}
               <Button
                 size="sm"
                 variant="ghost"
                 disabled={format === 'json' && empty}
-                aria-disabled={format === 'jsonc' || undefined}
-                aria-describedby={format === 'jsonc' ? 'rune-unescape-reason' : undefined}
-                title={format === 'jsonc' ? UNESCAPE_JSONC_REASON : undefined}
+                aria-disabled={unescapeReason ? true : undefined}
+                aria-describedby={unescapeReason ? 'rune-unescape-reason' : undefined}
+                title={unescapeReason}
                 onClick={applyUnescape}
               >
                 Unescape
               </Button>
-              {format === 'jsonc' && (
+              {unescapeReason && (
                 <span id="rune-unescape-reason" className="rune-visually-hidden">
-                  {UNESCAPE_JSONC_REASON}
+                  {unescapeReason}
                 </span>
               )}
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={!canTransform}
-                title="Copy as a JavaScript object literal"
+                disabled={format !== 'jsonl' && !canTransform}
+                aria-disabled={format === 'jsonl' || undefined}
+                aria-describedby={format === 'jsonl' ? 'rune-copyjs-reason' : undefined}
+                title={
+                  format === 'jsonl'
+                    ? COPY_AS_JS_JSONL_REASON
+                    : 'Copy as a JavaScript object literal'
+                }
                 onClick={() => void copyAsJs()}
               >
                 Copy as JS
               </Button>
+              {format === 'jsonl' && (
+                <span id="rune-copyjs-reason" className="rune-visually-hidden">
+                  {COPY_AS_JS_JSONL_REASON}
+                </span>
+              )}
+              {format === 'jsonl' && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!valid}
+                  title="Copy every record, as written, as one JSON array; the document stays JSONL"
+                  onClick={() => void copyAsJsonArray()}
+                >
+                  Copy as JSON array
+                </Button>
+              )}
               {format === 'jsonc' && (
                 <Button
                   size="sm"
@@ -724,7 +988,8 @@ export function RunestonePage() {
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={view !== 'code'}
+                disabled={view !== 'code' || format === 'jsonl'}
+                title={format === 'jsonl' ? FOLD_JSONL_REASON : undefined}
                 onClick={() => editorRef.current?.foldAll()}
               >
                 Fold all
@@ -732,7 +997,8 @@ export function RunestonePage() {
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={view !== 'code'}
+                disabled={view !== 'code' || format === 'jsonl'}
+                title={format === 'jsonl' ? FOLD_JSONL_REASON : undefined}
                 onClick={() => editorRef.current?.unfoldAll()}
               >
                 Unfold
@@ -765,7 +1031,12 @@ export function RunestonePage() {
               <Button size="sm" variant="ghost" disabled={empty} onClick={exportDocument}>
                 Export
               </Button>
-              <Button size="sm" variant="ghost" disabled={empty} onClick={() => void copyDocument()}>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={empty}
+                onClick={() => void copyDocument()}
+              >
                 Copy
               </Button>
               <Button
@@ -788,7 +1059,7 @@ export function RunestonePage() {
                 <button
                   type="button"
                   className={`rune-viewtoggle__btn${view === 'code' ? ' is-active' : ''}`}
-                  onClick={() => setView('code')}
+                  onClick={showCode}
                 >
                   Code
                 </button>
@@ -802,6 +1073,17 @@ export function RunestonePage() {
               </div>
             </div>
           </div>
+
+          {jsonl && !empty && (
+            <RecordNavigator
+              line={recordLine}
+              lineCount={lineCount}
+              invalidCount={jsonl.issues.length}
+              lineValid={currentRecord?.issue === null}
+              onGo={goToRecordLine}
+              onCopyRecord={() => void copyRecord()}
+            />
+          )}
 
           <div
             className="rune-body"
@@ -822,6 +1104,28 @@ export function RunestonePage() {
               <p className="rune-tree-empty caption">
                 Nothing carved yet — switch to Code and paste some {FORMAT_FILE[format].label}.
               </p>
+            ) : jsonl ? (
+              currentRecord?.issue === null && parsed !== undefined ? (
+                <TreeView
+                  value={parsed}
+                  onCopyPath={(path) => void copyPath(path)}
+                  onCopyValue={(value) => void copyValue(value)}
+                />
+              ) : (
+                <p className="rune-tree-empty caption">
+                  Line {recordLine} is not a valid record
+                  {currentRecord?.issue ? ` — ${currentRecord.issue.message}` : ''}.{' '}
+                  {currentRecord?.issue && (
+                    <button
+                      type="button"
+                      className="rune-status__switch"
+                      onClick={() => currentRecord.issue && gotoIssue(currentRecord.issue)}
+                    >
+                      Show it in Code
+                    </button>
+                  )}
+                </p>
+              )
             ) : valid && parsed !== undefined ? (
               <TreeView
                 value={parsed}
@@ -844,6 +1148,12 @@ export function RunestonePage() {
             ) : valid ? (
               <span className="rune-status__state rune-status__state--ok">
                 <CheckIcon size={14} /> Valid {FORMAT_FILE[format].label}
+                {jsonl && ` · ${lineCount} ${lineCount === 1 ? 'record' : 'records'}`}
+              </span>
+            ) : jsonl ? (
+              <span className="rune-status__state rune-status__state--bad">
+                <AlertIcon size={14} /> {issues.length} invalid{' '}
+                {issues.length === 1 ? 'line' : 'lines'} in JSONL
               </span>
             ) : (
               <span className="rune-status__state rune-status__state--bad">
@@ -862,6 +1172,19 @@ export function RunestonePage() {
                   switch to JSONC
                 </button>{' '}
                 to keep its comments
+              </span>
+            )}
+            {validAsJsonl && (
+              <span className="rune-status__hint caption">
+                Valid as JSONL —{' '}
+                <button
+                  type="button"
+                  className="rune-status__switch"
+                  onClick={() => changeFormat('jsonl')}
+                >
+                  switch to JSONL
+                </button>{' '}
+                to read it one record per line
               </span>
             )}
             {docId !== null && (
@@ -903,9 +1226,7 @@ export function RunestonePage() {
                   </li>
                 );
               })}
-              {issues.length > 20 && (
-                <li className="caption">…and {issues.length - 20} more</li>
-              )}
+              {issues.length > 20 && <li className="caption">…and {issues.length - 20} more</li>}
             </ul>
           )}
         </Card>
@@ -920,7 +1241,7 @@ export function RunestonePage() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,.jsonc,application/json,application/jsonc"
+        accept=".json,.jsonc,.jsonl,application/json,application/jsonc,application/jsonl"
         hidden
         onChange={(event) => void onPickFile(event)}
       />

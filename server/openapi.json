@@ -513,6 +513,282 @@
         "security": []
       }
     },
+    "/api/v1/downloads/{id}": {
+      "delete": {
+        "operationId": "deleteDownload",
+        "summary": "Delete one download or an entire folder",
+        "tags": [
+          "file-transfer"
+        ],
+        "description": "Requires a Heimdall admin session and the listing snapshot being confirmed. The target path is checked against its id so a stale watcher entry does not block deletion. Folder deletion is refused if hidden, nested, or changed contents are present.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "snapshot"
+                ],
+                "properties": {
+                  "snapshot": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "parent",
+                      "ext",
+                      "type",
+                      "size",
+                      "mtime",
+                      "children"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "parent": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 255
+                      },
+                      "ext": {
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "file",
+                          "folder"
+                        ]
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "mtime": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "children": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name",
+                            "size",
+                            "mtime"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "size": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mtime": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "The request failed validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The request failed validation",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "BAD_REQUEST",
+                  "message": "body must have required property 'content'"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No admin session, or it was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "No admin session, or it was revoked",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "UNAUTHORIZED",
+                  "message": "admin session required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not found",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "NOT_FOUND",
+                  "message": "not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with something that already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Conflicts with something that already exists",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "CONFLICT",
+                  "message": "that name is taken"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Error",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/downloads/{id}/content": {
       "get": {
         "operationId": "getDownloadContent",
@@ -719,6 +995,7 @@
         "tags": [
           "file-transfer"
         ],
+        "description": "The response is aborted if an indexed file disappears while the archive is being streamed, rather than returning an incomplete zip as a successful download.",
         "parameters": [
           {
             "schema": {
@@ -4169,13 +4446,14 @@
             "schema": {
               "enum": [
                 "json",
-                "jsonc"
+                "jsonc",
+                "jsonl"
               ]
             },
             "in": "query",
             "name": "format",
             "required": false,
-            "description": "Only documents in this format; absent lists both"
+            "description": "Only documents in this format; absent lists every format"
           },
           {
             "schema": {
@@ -4284,9 +4562,10 @@
                           "format": {
                             "enum": [
                               "json",
-                              "jsonc"
+                              "jsonc",
+                              "jsonl"
                             ],
-                            "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                            "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                           }
                         }
                       }
@@ -4348,9 +4627,10 @@
                               "format": {
                                 "enum": [
                                   "json",
-                                  "jsonc"
+                                  "jsonc",
+                                  "jsonl"
                                 ],
-                                "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                                "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                               }
                             }
                           }
@@ -4469,7 +4749,8 @@
                   "format": {
                     "enum": [
                       "json",
-                      "jsonc"
+                      "jsonc",
+                      "jsonl"
                     ],
                     "description": "Absent means `json`; the content is validated in it"
                   }
@@ -4533,9 +4814,10 @@
                     "format": {
                       "enum": [
                         "json",
-                        "jsonc"
+                        "jsonc",
+                        "jsonl"
                       ],
-                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }
@@ -4677,7 +4959,7 @@
         "tags": [
           "runestone"
         ],
-        "description": "Outside `/api/` on purpose, with CORS open: a saved document doubles as a stable URL for other tools. Served as `application/json` for a strict JSON document and `application/jsonc` for a JSONC one, except to a browser navigation (an `Accept` naming `text/html` but not `application/jsonc`), which gets the JSONC as `text/plain` to show rather than download.",
+        "description": "Outside `/api/` on purpose, with CORS open: a saved document doubles as a stable URL for other tools. Served as `application/json` for a strict JSON document, `application/jsonc` for a JSONC one and `application/jsonl` for a JSON Lines one (Bifrost's name for it, not an IANA-registered type), except to a browser navigation (an `Accept` naming `text/html` but not the document's own type), which gets JSONC or JSONL as `text/plain` to show rather than download.",
         "parameters": [
           {
             "schema": {
@@ -4692,7 +4974,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The stored text, byte for byte: `application/json` for a strict JSON document, `application/jsonc` for a JSONC one (`text/plain` to a browser navigation)",
+            "description": "The stored text, byte for byte: `application/json` for a strict JSON document, `application/jsonc` for a JSONC one, `application/jsonl` for a JSON Lines one (either of the last two as `text/plain` to a browser navigation)",
             "headers": {
               "access-control-allow-origin": {
                 "schema": {
@@ -4718,10 +5000,17 @@
                 },
                 "example": "{\n  // where the bridge listens\n  \"port\": 4646,\n}\n"
               },
+              "application/jsonl": {
+                "schema": {
+                  "type": "string",
+                  "description": "One strict JSON value per line, as written"
+                },
+                "example": "{\"device\": \"iPad\", \"seen\": 1795426357362}\n{\"device\": \"MacBook\", \"seen\": 1795426360000}\n"
+              },
               "text/plain": {
                 "schema": {
                   "type": "string",
-                  "description": "A JSONC document, to a browser navigation, so it shows inline"
+                  "description": "A JSONC or JSONL document, to a browser navigation, so it shows inline"
                 }
               }
             }
@@ -4886,9 +5175,10 @@
                     "format": {
                       "enum": [
                         "json",
-                        "jsonc"
+                        "jsonc",
+                        "jsonl"
                       ],
-                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }
@@ -5001,7 +5291,8 @@
                   "format": {
                     "enum": [
                       "json",
-                      "jsonc"
+                      "jsonc",
+                      "jsonl"
                     ],
                     "description": "Absent keeps the stored format; the content is validated in the new one"
                   }
@@ -5078,9 +5369,10 @@
                     "format": {
                       "enum": [
                         "json",
-                        "jsonc"
+                        "jsonc",
+                        "jsonl"
                       ],
-                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5)"
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }

@@ -39,11 +39,13 @@ function build(
   const registry: DownloadRegistry = {
     list: () => list,
     resolveEntry: (id) => list.find((e) => e.id === id) ?? null,
+    removeEntry: () => {},
   };
   const reader: DownloadReader = {
     stat: vi.fn(),
     open: vi.fn(),
     confineFolder: overrides.confineFolder ?? vi.fn(async (name: string) => `/safe/${name}`),
+    remove: vi.fn(),
   };
   const archiver: FolderArchiver = { stream: vi.fn(() => Readable.from(['zip'])) };
   return { usecase: new ArchiveFolderUseCase(registry, reader, archiver, log), reader, archiver };
@@ -71,6 +73,21 @@ describe('ArchiveFolderUseCase', () => {
     await usecase.execute('folder-1');
     // Code-point order, so a restart's different scan order cannot change the bytes.
     expect(archiver.stream).toHaveBeenCalledWith('/safe/Trip photos', ['B.jpg', 'a.jpg', 'c.jpg']);
+  });
+
+  it('orders names by code point, not by UTF-16 code unit', async () => {
+    const list = [
+      FOLDER,
+      entry({ id: 'e', name: '\u{1F600}.txt', parent: 'Trip photos' }),
+      entry({ id: 't', name: '\uFF5E.txt', parent: 'Trip photos' }),
+    ];
+    const { usecase, archiver } = build({ list });
+    await usecase.execute('folder-1');
+    // U+FF5E sorts before U+1F600; by code unit the emoji's surrogate came first.
+    expect(archiver.stream).toHaveBeenCalledWith('/safe/Trip photos', [
+      '\uFF5E.txt',
+      '\u{1F600}.txt',
+    ]);
   });
 
   it('404s an unknown id', async () => {
