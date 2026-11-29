@@ -1,6 +1,41 @@
 # Changelog
 
 
+## v2.3.0
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.2.0...v2.3.0)
+
+### 🚀 Enhancements
+
+- **themes:** Yule world — winter default theme, plug-in seasonal decorations, 40 relics ([#118](https://github.com/0xSiddhant/bifrost/pull/118))
+- **plan-42:** Runestone JSONC — per-document mode, comment-safe transforms, format filter ([#119](https://github.com/0xSiddhant/bifrost/pull/119))
+- **plan-43:** Per-tab editor drafts — own drafts restored, closed tabs' offered once, newest wins ([#122](https://github.com/0xSiddhant/bifrost/pull/122))
+- **heimdall:** Add downloads management ([#126](https://github.com/0xSiddhant/bifrost/pull/126))
+- **plan-44:** Runestone JSONL — line-by-line validation, record navigator, per-record transforms ([#127](https://github.com/0xSiddhant/bifrost/pull/127))
+
+### 🩹 Fixes
+
+- **e2e:** Stop the season's snow starving CI's WebKit, and two guard/harness gaps ([#121](https://github.com/0xSiddhant/bifrost/pull/121))
+
+### 📖 Documentation
+
+- **docs:** Add plan-42 for the yule winter world ([9400754](https://github.com/0xSiddhant/bifrost/commit/9400754))
+- **docs:** Drop the plan-42 file, the yule plan stays in chat ([cf80fdb](https://github.com/0xSiddhant/bifrost/commit/cf80fdb))
+- **plans:** Add plans 42 and 43 together ([#117](https://github.com/0xSiddhant/bifrost/pull/117))
+- **docs:** Add plan 44 for jsonl support ([39dbf65](https://github.com/0xSiddhant/bifrost/commit/39dbf65))
+- **docs:** Add plan 44 for jsonl support ([#120](https://github.com/0xSiddhant/bifrost/pull/120))
+- **plans:** Add plans 45 to 47 for a GitHub integration ([#128](https://github.com/0xSiddhant/bifrost/pull/128))
+- **docs:** Sync agent context and record lighthouse before v2.3.0 ([#130](https://github.com/0xSiddhant/bifrost/pull/130))
+
+### 🤖 CI
+
+- **ops:** Publish the standalone image to ghcr after each release ([#129](https://github.com/0xSiddhant/bifrost/pull/129))
+
+### ❤️ Contributors
+
+- 0xSiddhant
+- Claude
+
 ## v2.2.0
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.1.1...v2.2.0)
