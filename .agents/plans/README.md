@@ -13,4 +13,7 @@ How plans work here. Which plans are done, and their PRs, is in `memory/progress
 
 | # | Plan | Gate |
 | --- | --- | --- |
+| 45 | [Import from a GitHub link](PLAN-45-github-import.md): a From URL action in Runestone, Edda, Groot and Atlas | None: PLAN-43 and PLAN-44 have merged |
+| 46 | [Edda: GitHub preview and callouts](PLAN-46-edda-github-preview.md) | None, independent |
+| 47 | [Boilerplate](PLAN-47-boilerplate-tool.md): a `.gitignore` and licence tool in Diagon Alley | None, independent |
 | 99 | [Future backlog](PLAN-99-future-backlog.md) | Reference only: an item is promoted into a new numbered plan when scheduled |

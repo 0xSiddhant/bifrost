@@ -6,7 +6,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 
 - **Latest release:** `v2.2.0` (2026-11-21).
 - **Last plan:** PLAN-44, Runestone JSONL (#127).
-- **Next:** no plan is queued; PLAN-99's backlog rows become numbered plans when scheduled.
+- **Next:** PLAN-45, 46 and 47, a GitHub integration, are drafted (#128); PLAN-99's backlog rows become numbered plans when scheduled.
 
 ## Plans
 
@@ -57,6 +57,9 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 42 | Runestone JSONC | done | #119 |
 | 43 | Per-tab editor drafts | done | #122 |
 | 44 | Runestone JSONL | done | #127 |
+| 45 | GitHub import: a From URL action in four editors | drafted | #128 |
+| 46 | Edda GitHub preview and callouts | drafted | #128 |
+| 47 | Boilerplate: `.gitignore` and licence tool | drafted | #128 |
 | 99 | Future backlog | reference | |
 
 Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123); CI without WebKit, skipping docs-only changes (#125).

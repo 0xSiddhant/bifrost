@@ -68,6 +68,9 @@ Add a line only for a decision a future change could plausibly undo without know
 - **2026-11-21** — Short looping decorations are Web Animations with literal keyframes; long-running motion uses `transform` only, never a CSS `filter`. *Why:* measured: CSS iterations woke React's listener (0.9 s of every 3 s); software compositors re-apply filters every frame.
 - **2026-11-22** — Relic collections are stored as the ones switched off (`bifrost.relics.off`). *Why:* a new collection shows on devices that saved a choice.
 - **2026-11-27** — Heimdall's Uploads section previews a staged file by opening the existing `/upload/:name/preview` route in a new tab; Move and Delete call the files API. *Why:* the sniffed preview surface is reused without Heimdall importing another feature.
+- **2026-11-28** — GitHub is called from the browser, anonymously, never through the hub, and only on a click: no token, no private repositories (PLAN-45, 46; owner). *Why:* a hub-side fetch would be an SSRF surface and cannot exist on the standalone site, and the anonymous limit is 60 requests an hour per IP, shared by everyone on a network. No CSP exists today; a future one needs `connect-src https://api.github.com`.
+- **2026-11-28** — The Boilerplate tool (PLAN-47) bundles a snapshot of GitHub's `.gitignore` and licence data and never contacts GitHub; the data is JSON with every `/` escaped, so `check-standalone` stays strict (owner). *Why:* it works offline with no rate limit and the standalone site's "runs in your browser" stays true; two templates contain `/api/`, which that guard rejects by design.
+- **2026-11-28** — Edda's GitHub preview (PLAN-46) renders on a click only, in README style (`markdown` mode), its HTML gets a stricter sanitizer than `renderMarkdown`'s, and GitHub's own stylesheet is the one place literal colours are allowed (owner). *Why:* the text leaves the browser and the limit is shared; `gfm` mode breaks lines a `.md` file does not; markup from a network must carry no SVG or `<style>`; the pane exists to show GitHub's look.
 
 ## Editors and documents
 
@@ -84,6 +87,7 @@ Add a line only for a decision a future change could plausibly undo without know
 - **2026-11-28** — A `.jsonl` import is read from its bytes: bytes that are not UTF-8, or a CR not followed by LF, refuse the import; a BOM is kept and reported. On a line, an encoding problem (bare CR, BOM, unpaired surrogate) is reported before a syntax error. *Why:* `File.text()` hides the first two and CodeMirror turns a bare CR into a line break, which would move record boundaries silently.
 - **2026-11-28** — Content detection (Brotli's hand-off) offers JSONL only for two or more strict records with an object or array among them, after JSON and JSONC, before YAML. *Why:* one record is also one JSON value, and a column of scalars is nothing to open.
 - **2026-11-28** — Variant compares JSON and JSONC only: its picker lists a JSONL runestone, disabled, with the reason. *Why:* JSONL compare is out of PLAN-44; hiding the row would look like a lost document.
+- **2026-11-28** — A `.json` file that fails strict parsing but passes as JSONC opens in Runestone as JSONC, from the picker, a drop or a URL alike (PLAN-45; owner). *Why:* a `tsconfig.json` is JSONC in practice and opened red, and one rule keeps the three entry paths the same. A valid strict `.json` is never promoted.
 
 ## Drafts (PLAN-43)
 
