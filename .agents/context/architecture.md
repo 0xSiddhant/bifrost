@@ -19,10 +19,10 @@ Two Node/Fastify processes, one address (PLAN-36). The **web host** (`web/`) lis
 | Module | Purpose | Profile |
 |---|---|---|
 | `health` | `GET /api/v1/health`; proves the module contract | both |
-| `file-transfer` | Upload to a staging area (preview, rename, publish) or straight into a download folder; downloads one level deep, folder → zip; live folder watch | local |
+| `file-transfer` | Upload to a staging area (preview, rename, publish) or straight into a download folder; downloads one level deep, folder → zip, admin delete; live folder watch | local |
 | `previews` | In-browser image/PDF/video/markdown preview, range requests | local |
 | `clipboard` | Cross-device clipboard sync (Hermes) | local |
-| `heimdall` | Admin panel behind a gesture and PIN | both |
+| `heimdall` | Admin panel behind a gesture and PIN; its Uploads and Downloads sections act through file-transfer's routes | both |
 | `qr-tool` | QR generator and server-URL QR (Sigil) | both |
 | `presence` | Connected devices (Wardens), character aliases | local |
 | `audit-log` | Activity log, an event-bus subscriber | local |
@@ -49,7 +49,7 @@ Client-only features with no module: the **Pensieve** (one library: a `Promise.a
 
 ## Core services (shared kernel, no feature imports)
 
-`config` (zod-validated `.env`, overlaid with DB settings) · `reserved-roots` (the one list of top-level path roots; Portkey slugs may not be one) · `db` (better-sqlite3 + Drizzle, WAL) · `logger` (pino, rotated JSON files, text `logLevel` key) · `bus` (typed event bus) · `sse` (the SSE hub) · `auth` (`app.requireAdmin`, PIN sessions) · `http` (versioning, contract guard, schemas, ranges, docs) · `paging` · `backup`. The client's `core/` holds the shared UI, editors' JSON/YAML/XML/Markdown stacks, `notify`, `library`, `drafts` and the API helpers.
+`config` (zod-validated `.env`, overlaid with DB settings) · `reserved-roots` (the one list of top-level path roots; Portkey slugs may not be one) · `db` (better-sqlite3 + Drizzle, WAL) · `logger` (pino, rotated JSON files, text `logLevel` key) · `bus` (typed event bus) · `sse` (the SSE hub) · `auth` (`app.requireAdmin`, PIN sessions) · `http` (versioning, contract guard, schemas, ranges, docs) · `paging` · `backup`. Shared helpers two modules need: `download-id` (file-transfer mints, previews re-derives), `disk-usage` (Heimdall's Storage, metrics), `relics` (generated titles), `net` (LAN addresses); and the boot guards `client-build` (cap drift) and `web-host-check` (an install from before PLAN-36). The client's `core/` holds the shared UI, editors' JSON/YAML/XML/Markdown stacks, `notify`, `library`, `drafts` and the API helpers.
 
 ## Two client builds (PLAN-35)
 
@@ -111,7 +111,7 @@ Unsaved work in Runestone, Edda, Groot, Atlas and Variant stays in this browser,
 ## Key flows
 
 - **Upload:** multipart streams to `storage/tmp/` → validated (size, sanitized name, extension blocklist) → linked into `storage/uploads/` → `bus.emit('file.uploaded')`. Mode 0644, never executed; `.html`/`.js`/`.svg` served as `text/plain`.
-- **Downloads:** chokidar watches `storage/downloads/` at `depth: 1` (one folder level) → `download.added` → SSE to every client. Served through a controlled endpoint with realpath confinement; a folder streams as a zip (`archiver`).
+- **Downloads:** chokidar watches `storage/downloads/` at `depth: 1` (one folder level) → `download.added` → SSE to every client. Served through a controlled endpoint with realpath confinement; a folder streams as a zip (`archiver`). Heimdall deletes a file or folder (admin) against the listing snapshot it confirmed; anything changed since that snapshot is refused with `409`, so a delete never takes what the admin did not see.
 - **Documents** (runestone, edda, groot, atlas): save → cap check (+ JSON/JSONC/JSONL validation for runestone; JSONL line by line, the rules in one case table both sides' tests run, `client/src/core/json/jsonl.cases.json`) → table → `bus.emit('<kind>.saved')` → SSE updates open libraries; audit-log records it.
 - **Hand-offs between tools:** one-shot `sessionStorage` seeds (`core/*Seed.ts`).
 - **Logging:** every line is pino JSON in `storage/logs/`; the browser's errors arrive through `client-logs`. `LOG_LEVEL` defaults to `trace`; filter in Grafana.
