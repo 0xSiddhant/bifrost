@@ -125,6 +125,53 @@ describe('./bifrost task table', () => {
     expect(() => docker?.plan(['up', 'standalone', '--port', '70000'], ctx)).toThrow(UsageError);
   });
 
+  it('deploys the published standalone image, newest by default or one tag', () => {
+    const docker = COMMANDS.find((c) => c.name === 'docker');
+    expect(docker?.plan(['deploy'], ctx)).toEqual([
+      expect.objectContaining({ cmd: 'bash', args: ['scripts/deploy-standalone.sh'] }),
+    ]);
+    expect(docker?.plan(['deploy', '2.3.0'], ctx)).toEqual([
+      expect.objectContaining({ cmd: 'bash', args: ['scripts/deploy-standalone.sh', '2.3.0'] }),
+    ]);
+    expect(() => docker?.plan(['deploy', '2.3.0', '2.3.1'], ctx)).toThrow(UsageError);
+    // --port is the script's BIFROST_HOST_PORT; any other flag is refused, not ignored.
+    expect(docker?.plan(['deploy', '2.3.0', '--port', '8004'], ctx)).toEqual([
+      expect.objectContaining({ env: { BIFROST_HOST_PORT: '8004' } }),
+    ]);
+    for (const bad of [
+      ['--port', '0'],
+      ['--port', '70000'],
+      ['--network', 'proxy'],
+      ['--obs'],
+      ['--', 'x'],
+    ]) {
+      expect(() => docker?.plan(['deploy', '2.3.0', ...bad], ctx), bad.join(' ')).toThrow(
+        UsageError,
+      );
+    }
+  });
+
+  it('smoke-tests the image and the deploy script against it', () => {
+    const plan = COMMANDS.find((c) => c.name === 'docker')?.plan(['smoke', 'img:1'], ctx) ?? [];
+    expect(plan.map((step) => (step.kind === 'exec' ? step.args : []))).toEqual([
+      ['scripts/standalone-smoke.sh', 'img:1'],
+      ['scripts/deploy-standalone-smoke.sh', 'img:1'],
+    ]);
+  });
+
+  it('publishes a ref through the workflow that exists, and needs the ref', () => {
+    const docker = COMMANDS.find((c) => c.name === 'docker');
+    expect(fs.existsSync(path.join(ROOT, '.github', 'workflows', 'publish-image.yml'))).toBe(true);
+    expect(docker?.plan(['publish', 'v2.3.0'], ctx)).toEqual([
+      expect.objectContaining({
+        cmd: 'gh',
+        args: ['workflow', 'run', 'publish-image.yml', '--ref', 'v2.3.0'],
+      }),
+    ]);
+    expect(() => docker?.plan(['publish'], ctx)).toThrow(UsageError);
+    expect(() => docker?.plan(['publish', 'v2.3.0', '--port', '1'], ctx)).toThrow(UsageError);
+  });
+
   it('runs the whole Mac setup from one command, and stops the Docker pieces after a foreground run', () => {
     const plan = (name: string, args: string[], platform: NodeJS.Platform = 'darwin') =>
       (COMMANDS.find((c) => c.name === name)?.plan(args, { cwd: ROOT, platform }) ?? []).map(

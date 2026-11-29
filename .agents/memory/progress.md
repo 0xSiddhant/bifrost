@@ -62,7 +62,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 47 | Boilerplate: `.gitignore` and licence tool | drafted | #128 |
 | 99 | Future backlog | reference | |
 
-Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123); CI without WebKit, skipping docs-only changes (#125).
+Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`).
 
 ## Open owner checks
 
@@ -71,6 +71,7 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - The built app on a real iPhone and iPad, including Yule's look.
 - On the Mac: the load runs (PLAN-34); each run mode under PM2 and launchd, the upgrade from the single process, `dns-sd`, an iPhone with the API stopped (PLAN-36); the Docker web host combination (PLAN-39); the API docs locally and over the SSH tunnel (PLAN-38).
 - A Linux `docker compose up` (PLAN-36), and the standalone container behind the reverse proxy (PLAN-35).
+- The standalone image: the first release after the workflow lands starts a `Publish image` run; set the package to Public; on the VPS run `scripts/deploy-standalone.sh` and point nginx at port 8003 (docs/standalone.md).
 - The public site's Lighthouse numbers once deployed, noting Bot Fight Mode's state (PLAN-40, PLAN-41).
 - Yule: a device that saved a Sky Relics choice before Yule shows Yule's relics; the hub's Heimdall default theme does not pin Halloween.
 - PLAN-43: Chrome's and Safari's own Duplicate tab keep separate drafts; ⌘⇧T within 10 minutes brings the draft back; Safari on iPhone unloading a background tab restores it without an offer; a device with a pre-update draft is offered it once.

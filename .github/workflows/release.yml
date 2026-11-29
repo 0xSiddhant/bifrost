@@ -43,6 +43,7 @@ jobs:
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           RANGE=""
           [ -n "$LAST_TAG" ] && RANGE="$LAST_TAG..HEAD"
+          # shellcheck disable=SC2086 # unquoted on purpose: an empty RANGE means all history
           if git log $RANGE --format='%s%n%b' | grep -qE '^(feat|fix)(\(.+\))?!?:|^BREAKING CHANGE|!:'; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           else

@@ -44,5 +44,6 @@ Chosen tools and why. Do not swap one without a line in `memory/decisions.md`. V
 | Tracing | OpenTelemetry → OTLP, off by default | Only when the launcher turns it on |
 | Backup | `VACUUM INTO` + `zip` | Online-safe under WAL |
 | Releases | GitHub Actions `release.yml` + changelogen | Semver from commits, tag, Release, back-merge |
+| Image publishing | GitHub Actions `publish-image.yml` → GHCR; `scripts/deploy-standalone.sh` | The standalone site's image on every Release; the server pulls it, and the script swaps the container |
 
 PWA: a static manifest and icons in `client/public/`; no Service Worker (the hub is plain http). Deferred: Postgres for the cloud profile.

@@ -248,6 +248,8 @@ Every command is described in [`cli/README.md`](cli/README.md). On the machine r
 ./bifrost docker ps                      # what is running in Docker
 ./bifrost docker config                  # check every compose file still parses
 ./bifrost docker smoke                   # check the standalone image
+./bifrost docker deploy 2.3.0            # run a published release from GHCR, replacing the container
+./bifrost docker publish v2.3.0          # run the Publish image workflow for a release (GitHub CLI)
 ```
 
 `npm run dev`, `npm run build`, `npm start` and `npm test` still work too.
