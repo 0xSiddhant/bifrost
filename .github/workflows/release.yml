@@ -43,6 +43,7 @@ jobs:
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           RANGE=""
           [ -n "$LAST_TAG" ] && RANGE="$LAST_TAG..HEAD"
+          # shellcheck disable=SC2086 # unquoted on purpose: an empty RANGE means all history
           if git log $RANGE --format='%s%n%b' | grep -qE '^(feat|fix)(\(.+\))?!?:|^BREAKING CHANGE|!:'; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
@@ -55,7 +56,7 @@ jobs:
         run: |
           # changelogen infers the bump (feat->minor, fix->patch, !/BREAKING
           # ->major), writes package.json + CHANGELOG.md.
-          npx --yes changelogen@latest --bump
+          npx --yes changelogen@latest --bump --hideAuthorEmail
           VERSION=$(node -p "require('./package.json').version")
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           # Keep the workspaces in lockstep with the root version.

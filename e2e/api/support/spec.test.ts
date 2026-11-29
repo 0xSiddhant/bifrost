@@ -13,6 +13,20 @@ describe('Spec', () => {
         },
       },
       '/go/{slug}': { get: { operationId: 'go', responses: { 302: {}, 400: {} } } },
+      '/raw/{slug}': {
+        get: {
+          operationId: 'getRaw',
+          responses: {
+            200: {
+              content: {
+                'application/json': { schema: { type: 'object' } },
+                'application/jsonl': { schema: { type: 'string' } },
+                'text/plain': { schema: { type: 'string' } },
+              },
+            },
+          },
+        },
+      },
       '/api/x': {
         get: {
           operationId: 'getX',
@@ -50,14 +64,27 @@ describe('Spec', () => {
     expect(spec.check(op, 'HEAD', 200, '', '')).toBeNull();
   });
 
+  it('accepts any media type a status declares, and validates only a JSON body', () => {
+    const op = spec.byId('getRaw');
+    expect(spec.check(op, 'GET', 200, 'application/jsonl; charset=utf-8', '1\n2\n')).toBeNull();
+    expect(spec.check(op, 'GET', 200, 'text/plain; charset=utf-8', 'anything')).toBeNull();
+    expect(spec.check(op, 'GET', 200, 'application/json', '{}')).toBeNull();
+    // JSON is still parsed and checked against its schema.
+    expect(spec.check(op, 'GET', 200, 'application/json', '[1]')).toContain('does not match');
+    // A type the status does not declare is still a contract break.
+    expect(spec.check(op, 'GET', 200, 'application/jsonc', '{}')).toBe(
+      'declared application/json, application/jsonl, text/plain, got application/jsonc',
+    );
+  });
+
   it('counts a redirect as success only for an operation that declares no 2xx', () => {
     expect(spec.isSuccess(spec.byId('go'), 302)).toBe(true);
     expect(spec.isSuccess(spec.byId('getX'), 302)).toBe(false);
   });
 
-  it('loads the committed openapi.json: 85 operations, each with a unique id', () => {
+  it('loads the committed openapi.json: 86 operations, each with a unique id', () => {
     const real = loadSpec();
-    expect(real.operations).toHaveLength(85);
-    expect(new Set(real.operations.map((op) => op.operationId)).size).toBe(85);
+    expect(real.operations).toHaveLength(86);
+    expect(new Set(real.operations.map((op) => op.operationId)).size).toBe(86);
   });
 });

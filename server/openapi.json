@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Bifrost",
-    "version": "1.4.0",
+    "version": "2.2.0",
     "description": "**\"Try it out\" sends real requests to this hub; writes change real data.** Every operation\nbelow is live: saved documents, uploads, go-links and settings are the household's own.\n\n- **Admin operations** (the padlock) need the Heimdall session cookie. Try\n  `POST /api/v1/heimdall/login` with `{\"pin\": \"…\"}` here first: it sets `bifrost_admin` on\n  this origin, and the admin operations then work from this page, as they do in the app.\n  `POST /api/v1/heimdall/logout` ends it.\n- **Every API is versioned in its path.** This describes v1: `/api/v1/…`, and each public\n  raw document at `/<kind>/api/v1/{slug}`. `/go/{slug}` and `/metrics` are not APIs and are\n  never versioned.\n- **The paths from before versions existed still mean v1.** `/api/<rest>` answers exactly as\n  `/api/v1/<rest>`, and `/<kind>/api/{slug}` as `/<kind>/api/v1/{slug}`: the same route, so the\n  same body, status, limits and guards. Their responses add `Deprecation: true` and a\n  `Link: <v1 path>; rel=\"successor-version\"` header. They are listed here only once, as v1.\n- **Versioning policy.** v1 only ever grows: no operation is removed and no response field\n  disappears. A breaking change gets a new version for the affected module alone\n  (`/api/v2/<module>/…`), and its v1 keeps answering.\n- **One document path, two keys.** Each document kind reads a record by its slug and writes\n  or deletes it by its id, at the same path: `/api/v1/<kind>/{key}`. Each operation says\n  which one its `key` is.\n- **Request validation follows Fastify's defaults.** Properties a request schema does not\n  declare are stripped rather than refused, and scalar values are coerced to the declared\n  type (`\"7\"` for an integer is accepted as `7`).\n- **Errors** share one envelope, `{\"error\": \"<CODE>\", \"message\": \"<why>\"}`, under every 4xx.",
     "license": {
       "name": "MIT",
@@ -513,6 +513,282 @@
         "security": []
       }
     },
+    "/api/v1/downloads/{id}": {
+      "delete": {
+        "operationId": "deleteDownload",
+        "summary": "Delete one download or an entire folder",
+        "tags": [
+          "file-transfer"
+        ],
+        "description": "Requires a Heimdall admin session and the listing snapshot being confirmed. The target path is checked against its id so a stale watcher entry does not block deletion. Folder deletion is refused if hidden, nested, or changed contents are present.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "snapshot"
+                ],
+                "properties": {
+                  "snapshot": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "parent",
+                      "ext",
+                      "type",
+                      "size",
+                      "mtime",
+                      "children"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      "parent": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 255
+                      },
+                      "ext": {
+                        "type": "string",
+                        "maxLength": 32
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "file",
+                          "folder"
+                        ]
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "mtime": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "children": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name",
+                            "size",
+                            "mtime"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "size": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mtime": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{16}$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "The request failed validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The request failed validation",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "BAD_REQUEST",
+                  "message": "body must have required property 'content'"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No admin session, or it was revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "No admin session, or it was revoked",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "UNAUTHORIZED",
+                  "message": "admin session required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not found",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "NOT_FOUND",
+                  "message": "not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with something that already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Conflicts with something that already exists",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "CONFLICT",
+                  "message": "that name is taken"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Error",
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Machine-readable code, e.g. NOT_FOUND"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/downloads/{id}/content": {
       "get": {
         "operationId": "getDownloadContent",
@@ -719,6 +995,7 @@
         "tags": [
           "file-transfer"
         ],
+        "description": "The response is aborted if an indexed file disappears while the archive is being streamed, rather than returning an incomplete zip as a successful download.",
         "parameters": [
           {
             "schema": {
@@ -4145,7 +4422,7 @@
         "tags": [
           "runestone"
         ],
-        "description": "Filter by name (`q`) or author device (`author`) and sort. `paged=true` opts into the offset envelope (PLAN-31); without it the response is the legacy bare array.",
+        "description": "Filter by name (`q`), author device (`author`) or format (`format`) and sort. `paged=true` opts into the offset envelope (PLAN-31); without it the response is the legacy bare array. Every filter applies to the page and its `total` alike.",
         "parameters": [
           {
             "schema": {
@@ -4164,6 +4441,19 @@
             "in": "query",
             "name": "author",
             "required": false
+          },
+          {
+            "schema": {
+              "enum": [
+                "json",
+                "jsonc",
+                "jsonl"
+              ]
+            },
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "description": "Only documents in this format; absent lists every format"
           },
           {
             "schema": {
@@ -4236,7 +4526,8 @@
                           "authorDeviceId",
                           "sizeBytes",
                           "createdAt",
-                          "modifiedAt"
+                          "modifiedAt",
+                          "format"
                         ],
                         "properties": {
                           "id": {
@@ -4267,6 +4558,14 @@
                           "modifiedAt": {
                             "type": "integer",
                             "description": "Unix epoch milliseconds"
+                          },
+                          "format": {
+                            "enum": [
+                              "json",
+                              "jsonc",
+                              "jsonl"
+                            ],
+                            "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                           }
                         }
                       }
@@ -4292,7 +4591,8 @@
                               "authorDeviceId",
                               "sizeBytes",
                               "createdAt",
-                              "modifiedAt"
+                              "modifiedAt",
+                              "format"
                             ],
                             "properties": {
                               "id": {
@@ -4323,6 +4623,14 @@
                               "modifiedAt": {
                                 "type": "integer",
                                 "description": "Unix epoch milliseconds"
+                              },
+                              "format": {
+                                "enum": [
+                                  "json",
+                                  "jsonc",
+                                  "jsonl"
+                                ],
+                                "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                               }
                             }
                           }
@@ -4361,7 +4669,8 @@
                           "authorDeviceId": "mac-studio",
                           "sizeBytes": 1234,
                           "createdAt": 1,
-                          "modifiedAt": 1
+                          "modifiedAt": 1,
+                          "format": "json"
                         }
                       ],
                       "total": 42,
@@ -4417,7 +4726,7 @@
         "tags": [
           "runestone"
         ],
-        "description": "An omitted or blank name gets a generated, collision-free one.",
+        "description": "An omitted or blank name gets a generated, collision-free one. An omitted `format` saves strict JSON.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4436,6 +4745,14 @@
                   "content": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "format": {
+                    "enum": [
+                      "json",
+                      "jsonc",
+                      "jsonl"
+                    ],
+                    "description": "Absent means `json`; the content is validated in it"
                   }
                 }
               }
@@ -4457,6 +4774,7 @@
                     "sizeBytes",
                     "createdAt",
                     "modifiedAt",
+                    "format",
                     "content"
                   ],
                   "properties": {
@@ -4492,6 +4810,14 @@
                     "modifiedAt": {
                       "type": "integer",
                       "description": "Unix epoch milliseconds"
+                    },
+                    "format": {
+                      "enum": [
+                        "json",
+                        "jsonc",
+                        "jsonl"
+                      ],
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }
@@ -4633,7 +4959,7 @@
         "tags": [
           "runestone"
         ],
-        "description": "Outside `/api/` on purpose, with CORS open: a saved document doubles as a stable URL for other tools.",
+        "description": "Outside `/api/` on purpose, with CORS open: a saved document doubles as a stable URL for other tools. Served as `application/json` for a strict JSON document, `application/jsonc` for a JSONC one and `application/jsonl` for a JSON Lines one (Bifrost's name for it, not an IANA-registered type), except to a browser navigation (an `Accept` naming `text/html` but not the document's own type), which gets JSONC or JSONL as `text/plain` to show rather than download.",
         "parameters": [
           {
             "schema": {
@@ -4648,7 +4974,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The stored text, byte for byte",
+            "description": "The stored text, byte for byte: `application/json` for a strict JSON document, `application/jsonc` for a JSONC one, `application/jsonl` for a JSON Lines one (either of the last two as `text/plain` to a browser navigation)",
             "headers": {
               "access-control-allow-origin": {
                 "schema": {
@@ -4665,6 +4991,26 @@
                 "example": {
                   "name": "bifrost",
                   "replicas": 2
+                }
+              },
+              "application/jsonc": {
+                "schema": {
+                  "type": "string",
+                  "description": "JSON with comments and trailing commas, as written"
+                },
+                "example": "{\n  // where the bridge listens\n  \"port\": 4646,\n}\n"
+              },
+              "application/jsonl": {
+                "schema": {
+                  "type": "string",
+                  "description": "One strict JSON value per line, as written"
+                },
+                "example": "{\"device\": \"iPad\", \"seen\": 1795426357362}\n{\"device\": \"MacBook\", \"seen\": 1795426360000}\n"
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "description": "A JSONC or JSONL document, to a browser navigation, so it shows inline"
                 }
               }
             }
@@ -4789,6 +5135,7 @@
                     "sizeBytes",
                     "createdAt",
                     "modifiedAt",
+                    "format",
                     "content"
                   ],
                   "properties": {
@@ -4824,6 +5171,14 @@
                     "modifiedAt": {
                       "type": "integer",
                       "description": "Unix epoch milliseconds"
+                    },
+                    "format": {
+                      "enum": [
+                        "json",
+                        "jsonc",
+                        "jsonl"
+                      ],
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }
@@ -4914,7 +5269,7 @@
         "tags": [
           "runestone"
         ],
-        "description": "A rename regenerates the slug; links to the old one keep resolving.",
+        "description": "A rename regenerates the slug; links to the old one keep resolving. An omitted `format` keeps the stored one; a changed format is validated like new content.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4932,6 +5287,14 @@
                   "content": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "format": {
+                    "enum": [
+                      "json",
+                      "jsonc",
+                      "jsonl"
+                    ],
+                    "description": "Absent keeps the stored format; the content is validated in the new one"
                   }
                 }
               }
@@ -4966,6 +5329,7 @@
                     "sizeBytes",
                     "createdAt",
                     "modifiedAt",
+                    "format",
                     "content"
                   ],
                   "properties": {
@@ -5001,6 +5365,14 @@
                     "modifiedAt": {
                       "type": "integer",
                       "description": "Unix epoch milliseconds"
+                    },
+                    "format": {
+                      "enum": [
+                        "json",
+                        "jsonc",
+                        "jsonl"
+                      ],
+                      "description": "`json` is strict JSON; `jsonc` also allows `//` and `/* */` comments and trailing commas (and nothing else from JSON5); `jsonl` is JSON Lines: one strict JSON value per line, lines ending in LF or CRLF, no blank lines"
                     }
                   }
                 }

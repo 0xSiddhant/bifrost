@@ -1,6 +1,11 @@
 import { test, expect } from '../support/fixtures.js';
 import { routes } from '../support/journey.js';
 import { mainNav, navigate, waitForLive } from '../support/ui.js';
+import {
+  expectCompositorOnly,
+  runningAnimations,
+  waitForSkyAndSlots,
+} from '../support/animations.js';
 
 /** Journey 1 — the shell: Midgard, the three hubs, nav, themes, guides, deep links, 404. */
 
@@ -17,39 +22,26 @@ test.describe('shell', () => {
 
   // PLAN-40: the sky and the bridge strip run for as long as a tab is open, so
   // they may animate only what the compositor moves without layout or paint.
-  test('every animation on the home page runs on the compositor', routes('/'), async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.relic').first()).toBeAttached();
-    const animations = await page.evaluate(() =>
-      document
-        .getAnimations()
-        // Named CSS animations: a transition is a moment, not a loop.
-        .filter((animation) => animation instanceof CSSAnimation)
-        .map((animation) => ({
-          name: (animation as CSSAnimation).animationName,
-          properties: [
-            ...new Set(
-              (animation.effect as KeyframeEffect)
-                .getKeyframes()
-                .flatMap((frame) =>
-                  Object.keys(frame).filter(
-                    (key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key),
-                  ),
-                ),
-            ),
-          ],
-        })),
+  // Whatever season is installed adds its own animations: they are held to
+  // the same rule here, all of them on (support/season.ts), and named in that
+  // season's journey.
+  test.describe('with the season on', () => {
+    test.use({ seasonDecorations: true });
+
+    test(
+      'every animation on the home page runs on the compositor',
+      routes('/'),
+      async ({ page }) => {
+        await page.goto('/');
+        await waitForSkyAndSlots(page);
+        const animations = await runningAnimations(page);
+        const names = new Set(animations.map((animation) => animation.name));
+        for (const name of ['aurora-drift', 'bridge-flow', 'relic-float']) {
+          expect(names, name).toContain(name);
+        }
+        expectCompositorOnly(animations);
+      },
     );
-    const names = new Set(animations.map((animation) => animation.name));
-    expect([...names].sort()).toEqual(['aurora-drift', 'bridge-flow', 'relic-float']);
-    for (const { name, properties } of animations) {
-      expect(properties.length, name).toBeGreaterThan(0);
-      for (const property of properties) {
-        expect(['transform', 'translate', 'opacity'], `${name} animates ${property}`).toContain(
-          property,
-        );
-      }
-    }
   });
 
   test(
@@ -164,6 +156,12 @@ test.describe('shell', () => {
       for (const [from, to] of redirects) {
         await page.goto(from);
         await expect(page, `${from} should redirect`).toHaveURL(to);
+        // Let the page it landed on arrive (its lazy chunk, and the live
+        // stream) before the next goto: WebKit cancelling all of that inside
+        // a new navigation once failed the goto itself with "WebKit
+        // encountered an internal error" (CI run 45463344700).
+        await expect(page.locator('.page-loading')).toHaveCount(0);
+        await waitForLive(page);
       }
     },
   );

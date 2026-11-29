@@ -14,7 +14,7 @@ Each process has its own image and its own compose file (PLAN-39):
 | API | `api.Dockerfile` | `compose/api.yml` | REST, SSE, uploads, the database; on the host's loopback `API_PORT` (4647) |
 | Web host | `web.Dockerfile` | `compose/web.yml` | the page on `PORT` (4646), the API's paths forwarded, `bifrost.local` |
 | Observability | (upstream images) | `compose/observability.yml` | Grafana, Loki, Alloy, Prometheus, Tempo, in the `observability` profile |
-| Standalone site | `standalone.Dockerfile` | `compose/standalone.yml` | the browser-only tools site, for a cloud machine ([`standalone.md`](standalone.md)) |
+| Standalone site | `standalone.Dockerfile` | `compose/standalone.yml` (built from source, behind a proxy network), `compose/standalone.image.yml` (the published GHCR image) | the browser-only tools site, for a cloud machine ([`standalone.md`](standalone.md)) |
 
 The root `docker-compose.yml` includes the first three, so from the repo root:
 

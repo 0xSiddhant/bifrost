@@ -69,7 +69,9 @@ export const ALLOWLIST: AllowEntry[] = [
  * (`guard.allowConnectionLoss()`): every request the page makes then fails to
  * connect, and the browser says so on the console. A request already in
  * flight when the server stops is cut off instead (Chromium's
- * `ERR_CONNECTION_RESET`, WebKit's "Connection reset by peer"). Page errors,
+ * `ERR_CONNECTION_RESET`, WebKit's "Connection reset by peer"), and one sent
+ * on a kept-alive socket the stopping server has just closed, such as the live
+ * events stream reconnecting, fails as `ERR_SOCKET_NOT_CONNECTED`. Page errors,
  * 5xx and any other console line still fail the test.
  */
 export const CONNECTION_LOSS: AllowEntry = {
@@ -77,16 +79,27 @@ export const CONNECTION_LOSS: AllowEntry = {
     'The test stopped the server on purpose (offline mode): a refused connection is the expected state, and the browser logs each one.',
   matches: (v) =>
     (v.kind === 'requestfailed' &&
-      /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|Could not connect|Connection refused|Connection reset by peer|network connection was lost/i.test(
+      /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|ERR_SOCKET_NOT_CONNECTED|Could not connect|Connection refused|Connection reset by peer|network connection was lost/i.test(
         v.detail,
       )) ||
     (v.kind === 'console.error' &&
-      /Failed to load resource: (net::ERR_CONNECTION_REFUSED|net::ERR_CONNECTION_RESET|net::ERR_EMPTY_RESPONSE|Could not connect|Error receiving data: Connection reset by peer)/i.test(
+      /Failed to load resource: (net::ERR_CONNECTION_REFUSED|net::ERR_CONNECTION_RESET|net::ERR_EMPTY_RESPONSE|net::ERR_SOCKET_NOT_CONNECTED|Could not connect|Error receiving data: Connection reset by peer)/i.test(
         v.detail,
       )) ||
     // Vite's own preload helper reports a lazy chunk's stylesheet it could not
     // fetch; the app catches the import failure itself (RouteBoundary).
-    (v.kind === 'console.error' && /^Error: Unable to preload CSS for /.test(v.detail)),
+    (v.kind === 'console.error' && /^Error: Unable to preload CSS for /.test(v.detail)) ||
+    // A lazy chunk asked for after the server stopped (the sky's relics load
+    // once the browser is idle, so a test that ends just after a navigation
+    // can outlive its server: #122's CI, run 46005025225). The boundary around
+    // it catches the failure (an empty sky) and React logs the catch.
+    // WebKit's form ("Importing a module script failed.") names no URL, so it
+    // cannot be tied to this server and stays a failure here; a page closed
+    // right after it is covered by the navigation-cancel window instead.
+    (v.kind === 'console.error' &&
+      /^TypeError: Failed to fetch dynamically imported module: https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]\S*\.js$/.test(
+        v.detail,
+      )),
 };
 
 /**
@@ -110,8 +123,10 @@ export const API_OUTAGE: AllowEntry = {
  * away. Chromium drops such a request silently; WebKit rejects its `fetch`
  * (or dynamic `import()`) promise in the old document first, which surfaces as
  * a page error ("Fetch API cannot load … due to access control checks") or a
- * console line ("Importing a module script failed"). For a loopback URL that
- * text cannot be a real CORS failure: every request here is same-origin.
+ * console line ("Importing a module script failed"). The live events stream
+ * cut off while it is still connecting says the same of itself ("EventSource
+ * cannot load … due to access control checks"). For a loopback URL that text
+ * cannot be a real CORS failure: every request here is same-origin.
  * A lazy page's stylesheet (PLAN-41) is cut off the same way: WebKit fires
  * the `<link>`'s error event, Vite's preload helper rejects the import with
  * "Unable to preload CSS for <url>", and React logs the boundary's catch.
@@ -121,15 +136,15 @@ export const API_OUTAGE: AllowEntry = {
  * when the same page starts a navigation (or closes) within
  * `NAVIGATION_CANCEL_WINDOW_MS` of it.
  */
-const LOOPBACK_FETCH_CANCEL =
-  /Fetch API cannot load https?:\s?\/*(127\.0\.0\.1|localhost|\[::1\])[:/].* due to access control checks/;
+const LOOPBACK_REQUEST_CANCEL =
+  /(Fetch API|EventSource) cannot load https?:\s?\/*(127\.0\.0\.1|localhost|\[::1\])[:/].* due to access control checks/;
 const LOOPBACK_CSS_CANCEL =
   /^Error: Unable to preload CSS for https?:\s?\/*(127\.0\.0\.1|localhost|\[::1\])[:/]\S*\.css$/;
 
 export function isNavigationCancelShaped(violation: Violation): boolean {
   if (violation.kind !== 'pageerror' && violation.kind !== 'console.error') return false;
   return (
-    LOOPBACK_FETCH_CANCEL.test(violation.detail) ||
+    LOOPBACK_REQUEST_CANCEL.test(violation.detail) ||
     LOOPBACK_CSS_CANCEL.test(violation.detail) ||
     /^TypeError: Importing a module script failed\.$/.test(violation.detail)
   );

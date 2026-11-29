@@ -46,15 +46,16 @@ The app is organized into three category tabs, plus a few things that work every
 
 ### 🪄 Ollivanders — dev tools ("the tool chooses the maker")
 
-- 🧿 **Runestone** — JSON viewer/editor with in-editor find and tree collapse-all
-- ⚖️ **Variant** — structural JSON diff (key order & formatting are noise) with a raw-text fallback and cross-pane reveal; export as an RFC 6902 JSON Patch or a git-shaped unified `.patch`
+- 🧿 **Runestone** — JSON, JSONC and JSON Lines viewer/editor (a per-document JSON/JSONC/JSONL switch: comments and trailing commas survive format, minify and a comment-safe key sort; a `.jsonl` file is checked line by line, with a record navigator, per-record format/minify/sort and Copy as JSON array) with in-editor find and tree collapse-all
+- ⚖️ **Variant** — structural JSON and JSONC diff (key order, formatting & comments are noise) with a raw-text fallback and cross-pane reveal; export as an RFC 6902 JSON Patch or a git-shaped unified `.patch`
 - 📖 **Edda** — Markdown editor with live preview (Mermaid diagrams render inline); share as a rendered page, raw `text/markdown`, or a printable HTML/PDF export
 - 🃏 **Loki** — JavaScript workbench: transforms, a regex tester, and a sandboxed Web-Worker runner
 - 🌳 **Groot** — YAML workspace: folding, comment-preserving formatting, a tree view, YAML ⇄ JSON, and an advisory rail for the traps YAML hides in plain sight (`country: no` is a string here and `false` to a YAML 1.1 reader)
 - 🌐 **Atlas** — XML workspace: format, minify, fold; an Apple property list also opens as an editable, Xcode-shaped table
 - 🗜 **Brotli** — compress text or a file, or decompress a `.br`, with a live gzip comparison and a one-click hand-off into whichever editor above the result fits
-- 🗃 **Pensieve** — one saved-document library across Runestone, Edda, Groot and Atlas; every saved doc doubles as a public data URL
+- 🗃 **Pensieve** — one saved-document library across Runestone, Edda, Groot and Atlas, with a JSON/JSONC/JSONL format filter; every saved doc doubles as a public data URL (a JSONC Runestone is served as `application/jsonc`, a JSONL one as `application/jsonl`)
 - 💡 A header bulb opens a **guide panel** — a per-page format reference (JSON, Markdown, XML, YAML, JavaScript, Brotli) with copyable code examples
+- 📝 Unsaved work in Runestone, Edda, Groot, Atlas and Variant is kept **per browser tab**: a reload brings that tab's own draft back (a saved document's edits stay unsaved until you save), two tabs never overwrite each other, and a closed tab's draft is offered once to the next blank tab
 
 ### 🎪 Diagon Alley — utilities
 
@@ -65,7 +66,7 @@ The app is organized into three category tabs, plus a few things that work every
 
 ### Everywhere
 
-- 🎨 Themes (Halloween, the default, plus Aurora, Daybreak, Ghibli Dusk, Olympus, Gryffindor, Slytherin and Tokyo built in), bundled with the client: add one as a JSON file and rebuild
+- 🎨 Themes (Yule, the default, a light winter-and-Christmas world with falling snow, string lights and Santa on the footer, plus Aurora, Daybreak, Ghibli Dusk, Olympus, Gryffindor, Halloween, Slytherin and Tokyo built in), bundled with the client: add one as a JSON file and rebuild
 - 🌌 **Nótt** — idle screensaver overlay (particle constellations), desktop-only and tunable from Heimdall
 - 🛡 **Heimdall** — hidden admin panel (secret gesture/shortcut + PIN)
 - 📜 **Wardens** — device presence dashboard with character-name aliases; upload history & activity log in Heimdall
@@ -247,6 +248,8 @@ Every command is described in [`cli/README.md`](cli/README.md). On the machine r
 ./bifrost docker ps                      # what is running in Docker
 ./bifrost docker config                  # check every compose file still parses
 ./bifrost docker smoke                   # check the standalone image
+./bifrost docker deploy 2.3.0            # run a published release from GHCR, replacing the container
+./bifrost docker publish v2.3.0          # run the Publish image workflow for a release (GitHub CLI)
 ```
 
 `npm run dev`, `npm run build`, `npm start` and `npm test` still work too.
@@ -262,7 +265,7 @@ Unit tests live next to the code they test. End-to-end tests live in `e2e/` and 
 
 ## Project docs
 
-Architecture, rules, plans and progress live in [`.agents/`](.agents/). Start with [`.agents/plans/README.md`](.agents/plans/README.md).
+Architecture, rules, plans and progress live in [`.agents/`](.agents/). Start with [`CLAUDE.md`](CLAUDE.md).
 
 Operating & deploying:
 

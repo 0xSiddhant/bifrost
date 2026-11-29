@@ -28,6 +28,16 @@ edit versions or the changelog yourself.
    - merges **`main` → `develop`** (a fast-forward when possible) so develop
      carries the bump.
 
+4. Publishing that Release starts
+   [`.github/workflows/publish-image.yml`](../.github/workflows/publish-image.yml)
+   (a separate workflow, so a failed image never marks the release red): it builds
+   the standalone site's image, smoke-tests it and pushes it to
+   `ghcr.io/<owner>/bifrost-standalone` as `X.Y.Z`, `X.Y`, `latest` and
+   `sha-<commit>` (`latest` and `X.Y` only ever move forward). It deploys
+   nothing: the server pulls the image itself (`scripts/deploy-standalone.sh`).
+   `./bifrost docker publish vX.Y.Z` runs it again for a release.
+   See [standalone.md](standalone.md#deploy-a-published-image).
+
 A `chore:`/`docs:`-only merge to `main` produces **no release** (nothing
 releasable since the last tag).
 
@@ -46,6 +56,12 @@ Without it the workflow can check out but can't push the release commit.
 Guards already in place: a **loop guard** (the workflow ignores its own
 `chore(release):` commit) and a `concurrency` group (one release at a time).
 
+**The same token is what makes the image publish.** `release.yml` creates the
+GitHub Release with `RELEASE_TOKEN`, and an event caused by the default
+`GITHUB_TOKEN` never starts another workflow, so a release made with that one
+would publish no image. If a release ever produces no `Publish image` run,
+check this token first.
+
 ## Forcing a specific version
 
 Let the commit types drive it normally. To force a bump (e.g. jump to 2.0.0
@@ -54,7 +70,7 @@ without a `!` commit), do it by hand on `main` and let the tag stand:
 ```bash
 git checkout main && git pull
 npm version 2.0.0 --no-git-tag-version --workspaces --include-workspace-root
-npx changelogen@latest --release --no-commit   # regenerate CHANGELOG only
+npx changelogen@latest --release --no-commit --hideAuthorEmail   # regenerate CHANGELOG only
 git commit -am "chore(release): v2.0.0"
 git tag v2.0.0
 git push origin main --follow-tags
@@ -82,8 +98,10 @@ into `develop` manually.
 
 ## Deliberately excluded
 
-No container registry push (nothing consumes the image — the Mac runs native
-PM2), no auto-deploy (nowhere to deploy), no npm publish (not a library — the
-CLI ships as a Release asset installed by URL, which needs no registry account
-and no globally-unique package name). Add GHCR the day a Linux host actually
-pulls the image.
+No npm publish (not a library — the CLI ships as a Release asset installed by
+URL, which needs no registry account and no globally-unique package name), and
+no image for the hub: the Mac runs it native (PM2 or launchd). Until 2026-11-29
+there was no container registry push either; the standalone site's image is the
+consumer that changed that (the owner's cloud machine), and it is the only image
+published. The hub's images (`api`, `web`) stay build-from-source until a Linux
+host actually pulls them.

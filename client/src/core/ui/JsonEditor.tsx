@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import {
+  Compartment,
   EditorState,
   Prec,
   StateEffect,
@@ -39,6 +40,7 @@ import {
 } from '@codemirror/autocomplete';
 import {
   HighlightStyle,
+  StreamLanguage,
   bracketMatching,
   foldAll,
   foldGutter,
@@ -50,8 +52,11 @@ import {
   syntaxHighlighting,
   syntaxTree,
   unfoldAll,
+  type MatchResult,
+  type StringStream,
 } from '@codemirror/language';
 import { json } from '@codemirror/lang-json';
+import { jsonc as jsoncLang, jsoncLanguage } from '@shopify/lang-jsonc';
 import { markdown as markdownLang } from '@codemirror/lang-markdown';
 import { javascript } from '@codemirror/lang-javascript';
 import { yaml as yamlLang } from '@codemirror/lang-yaml';
@@ -98,18 +103,27 @@ export interface DiffHighlight {
  * doc comment and a nested ternary that grew a branch per language.
  *
  * - `json` (default) — Runestone/Variant: lint, fold, bracket pairing.
+ * - `jsonc` — Runestone's JSONC documents and Variant's structured panes
+ *   (PLAN-42): the same, over a grammar that knows comments and trailing commas.
+ * - `jsonl` — Runestone's JSON Lines documents (PLAN-44): one strict JSON
+ *   value per line, tinted, linted and bracket-matched one line at a time.
  * - `markdown` — Edda: syntax tinting only.
  * - `javascript` — Loki: tinting, folding, bracket pairing, no lint.
  * - `yaml` — Groot: tinting, folding, bracket pairing, YAML lint.
  * - `xml` — Atlas: tinting, tag folding, bracket pairing, well-formedness lint.
  * - `plain` — Variant's text panes: nothing, so typing costs nothing.
  */
-export type EditorMode = 'json' | 'markdown' | 'javascript' | 'plain' | 'yaml' | 'xml';
+export type EditorMode =
+  'json' | 'jsonc' | 'jsonl' | 'markdown' | 'javascript' | 'plain' | 'yaml' | 'xml';
 
 export interface JsonEditorProps {
   value: string;
   onChange?: (value: string) => void;
-  /** Fires on selection movement with the primary cursor's doc offset. */
+  /**
+   * Fires on selection movement with the primary cursor's doc offset, and once
+   * when the editor is created: a remounted editor starts at its own position
+   * (offset 0), which the page's copy must not outlive.
+   */
   onCursor?: (offset: number) => void;
   readOnly?: boolean;
   /** CSS height of the editor box (it scrolls internally). */
@@ -159,6 +173,12 @@ export interface JsonEditorHandle {
   replaceRange(from: number, to: number, insert: string): void;
   /** Move the cursor to a doc offset, scroll it into view, and focus. */
   gotoOffset(offset: number): void;
+  /**
+   * Move the cursor to a doc offset and scroll it into view, without focusing:
+   * restoring a position is not a request to type, and a focused editor raises
+   * a phone's keyboard.
+   */
+  placeCursor(offset: number): void;
   /** Scroll a doc offset into view without stealing focus (pane sync jumps). */
   revealOffset(offset: number): void;
   /** The editor's scrolling element — Variant scroll-locks two panes with it. */
@@ -209,7 +229,7 @@ const diffHighlightField = StateField.define<DecorationSet>({
 });
 
 /** JSON token colors — every value is a theme token (coding rule: no hex here). */
-const jsonHighlight = HighlightStyle.define([
+const jsonHighlightSpecs = [
   { tag: tags.propertyName, color: 'var(--syn-key)' },
   { tag: tags.string, color: 'var(--syn-string)' },
   { tag: tags.number, color: 'var(--syn-number)' },
@@ -219,6 +239,17 @@ const jsonHighlight = HighlightStyle.define([
   { tag: tags.bracket, color: 'var(--syn-punct)' },
   { tag: tags.separator, color: 'var(--syn-punct)' },
   { tag: tags.invalid, color: 'var(--danger)' },
+];
+const jsonHighlight = HighlightStyle.define(jsonHighlightSpecs);
+
+/** JSONC (PLAN-42): JSON's colours, plus comments styled as Loki styles them. */
+export const jsoncHighlight = HighlightStyle.define([
+  ...jsonHighlightSpecs,
+  {
+    tag: [tags.comment, tags.lineComment, tags.blockComment],
+    color: 'var(--syn-null)',
+    fontStyle: 'italic',
+  },
 ]);
 
 /** Markdown token colors (Edda) — every value is a theme token, no hex here. */
@@ -620,6 +651,146 @@ export function jsonModeExtensions(): Extension[] {
   ];
 }
 
+/** Every JSONC error as a CM diagnostic — comments and trailing commas are fine here. */
+function jsoncDiagnostics(view: EditorView): Diagnostic[] {
+  const text = view.state.doc.toString();
+  if (text.trim() === '') return [];
+  return validateJson(text, 'jsonc').map((issue) => ({
+    from: Math.min(issue.offset, text.length),
+    to: Math.min(issue.offset + issue.length, text.length),
+    severity: 'error',
+    message: issue.message,
+  }));
+}
+
+/**
+ * JSONC mode (PLAN-42). `@codemirror/lang-json`'s grammar marks every comment
+ * and trailing comma as a syntax error (a `jsonc` dialect changes nothing), so
+ * this mode uses `@shopify/lang-jsonc`, the same Lezer JSON grammar with both
+ * as skipped/allowed syntax and the same Object/Array folding. The lint is
+ * still `core/json` in JSONC mode, so the gutter and the page agree. Comment
+ * tokens are declared so ⌘/Ctrl-/ toggles a line comment.
+ */
+export function jsoncModeExtensions(): Extension[] {
+  return [
+    foldGutter(),
+    indentOnInput(),
+    indentUnit.of('  '),
+    bracketMatching(),
+    closeBrackets(),
+    jsoncLang(),
+    jsoncLanguage.data.of({ commentTokens: { line: '//', block: { open: '/*', close: '*/' } } }),
+    syntaxHighlighting(jsoncHighlight),
+    linter(jsoncDiagnostics, { delay: 300 }),
+    lintGutter(),
+  ];
+}
+
+// A literal ends where JSON could end it: `truex` or `12abc` is not one.
+const JSONL_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![^\s,:\]}])/;
+const JSONL_BOOL = /^(?:true|false)(?![^\s,:\]}])/;
+const JSONL_NULL = /^null(?![^\s,:\]}])/;
+
+/**
+ * One JSON Lines token (PLAN-44). Stateless: every line starts from nothing,
+ * which is the point — a record that never closes its `{` cannot reach into
+ * the lines after it, as it does under a one-root JSON grammar. A string
+ * followed by `:` is a key; whatever is not JSON is `invalid`, and the lint
+ * says why. Correctness is the lint's job (`core/json`): this only paints.
+ */
+function jsonlToken(stream: StringStream): string | null {
+  if (stream.eatSpace()) return null;
+  const ch = stream.peek();
+  if (ch === '"') {
+    stream.next();
+    let escaped = false;
+    // An unterminated string runs to the end of its line, never past it.
+    for (let next = stream.next(); next !== undefined; next = stream.next()) {
+      if (escaped) escaped = false;
+      else if (next === '\\') escaped = true;
+      else if (next === '"') break;
+    }
+    return stream.match(/^\s*:/, false) ? 'propertyName' : 'string';
+  }
+  // Every bracket is the same token type: bracket matching compares token
+  // types, so one type is what lets `{` see that a `[` inside it never closed.
+  if (ch === '{' || ch === '}' || ch === '[' || ch === ']') {
+    stream.next();
+    return 'bracket';
+  }
+  if (ch === ',' || ch === ':') {
+    stream.next();
+    return 'separator';
+  }
+  if (stream.match(JSONL_NUMBER)) return 'number';
+  if (stream.match(JSONL_BOOL)) return 'bool';
+  if (stream.match(JSONL_NULL)) return 'null';
+  if (!stream.match(/^[^\s"{}[\],:]+/)) stream.next();
+  return 'invalid';
+}
+
+/**
+ * The JSON Lines language. Not `@codemirror/lang-json` or `@shopify/lang-jsonc`:
+ * both grammars have one root, so they parse every record after the first
+ * through error recovery, fold an unclosed record's following lines into it,
+ * and (JSONC) accept comments and trailing commas a record may not have — the
+ * spike that chose this is pinned in `jsonl-mode.test.ts`. A line tokenizer
+ * needs no second JSON parser. Past 10,000 characters on one line CodeMirror's
+ * stream parser stops tinting the rest of that line; the lint still checks it.
+ */
+const jsonlLanguage = StreamLanguage.define<Record<string, never>>({
+  name: 'jsonl',
+  startState: () => ({}),
+  token: jsonlToken,
+  languageData: { closeBrackets: { brackets: ['[', '{', '"'] } },
+});
+
+/** Every invalid JSONL line as a CM diagnostic, the first problem on it. */
+function jsonlDiagnostics(view: EditorView): Diagnostic[] {
+  const text = view.state.doc.toString();
+  if (text.trim() === '') return [];
+  return validateJson(text, 'jsonl').map((issue) => ({
+    from: Math.min(issue.offset, text.length),
+    to: Math.min(issue.offset + issue.length, text.length),
+    severity: 'error',
+    message: issue.message,
+  }));
+}
+
+const matchingBracket = Decoration.mark({ class: 'cm-matchingBracket' });
+const nonmatchingBracket = Decoration.mark({ class: 'cm-nonmatchingBracket' });
+
+/**
+ * A bracket's match must be on its own line: a record never continues on the
+ * next, so a "match" found there is a bracket this line never closed.
+ */
+function renderLineMatch(match: MatchResult, state: EditorState) {
+  const sameLine =
+    match.end !== undefined &&
+    state.doc.lineAt(match.end.from).number === state.doc.lineAt(match.start.from).number;
+  const mark = match.matched && sameLine ? matchingBracket : nonmatchingBracket;
+  return [
+    mark.range(match.start.from, match.start.to),
+    ...(match.end && sameLine ? [mark.range(match.end.from, match.end.to)] : []),
+  ];
+}
+
+/**
+ * JSONL mode (PLAN-44). Exported alongside the others so a test can assert
+ * against the real configuration. No fold gutter: a record is one line, so
+ * there is nothing to fold.
+ */
+export function jsonlModeExtensions(): Extension[] {
+  return [
+    bracketMatching({ renderMatch: renderLineMatch }),
+    closeBrackets(),
+    jsonlLanguage,
+    syntaxHighlighting(jsonHighlight),
+    linter(jsonlDiagnostics, { delay: 300 }),
+    lintGutter(),
+  ];
+}
+
 /** Markdown mode (Edda) — syntax tinting only, no lint/fold/bracket pairing. */
 function markdownModeExtensions(): Extension[] {
   return [markdownLang(), syntaxHighlighting(markdownHighlight)];
@@ -788,7 +959,32 @@ function modeExtensionsFor(mode: EditorMode): Extension[] {
       return [];
     case 'json':
       return jsonModeExtensions();
+    case 'jsonc':
+      return jsoncModeExtensions();
+    case 'jsonl':
+      return jsonlModeExtensions();
   }
+}
+
+/**
+ * Everything that depends on the mode: the language, and the bracket and fold
+ * keys, which bind ahead of the default keymap (closeBrackets' Backspace must
+ * win over the plain delete). Bracket auto-close and folding apply to JSON,
+ * JSONC, JS, YAML and XML, auto-close to JSONL (one line, nothing to fold);
+ * markdown and plain get neither.
+ */
+function modeConfigFor(mode: EditorMode): Extension[] {
+  const structured =
+    mode === 'json' ||
+    mode === 'jsonc' ||
+    mode === 'jsonl' ||
+    mode === 'javascript' ||
+    mode === 'yaml' ||
+    mode === 'xml';
+  return [
+    ...modeExtensionsFor(mode),
+    ...(structured ? [keymap.of([...closeBracketsKeymap, ...foldKeymap])] : []),
+  ];
 }
 
 export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function JsonEditor(
@@ -816,16 +1012,18 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
   onCursorRef.current = onCursor;
   onSearchMatchRef.current = onSearchMatch;
 
+  // The language lives in a compartment (PLAN-42): Runestone switches a
+  // document between JSON, JSONC and JSONL, and that must reconfigure the open editor
+  // in place — keeping its text, undo history, selection and scroll — rather
+  // than rebuild it the way a structural prop change does.
+  const modeCompartment = useRef(new Compartment());
+  const appliedMode = useRef(mode);
+
   useEffect(() => {
     const parent = containerRef.current;
     if (!parent) return;
 
-    const modeExtensions = modeExtensionsFor(mode);
-    // Bracket auto-close and folding both apply to JSON, JS, YAML and XML;
-    // markdown and plain get neither.
-    const closeBracketsMode =
-      mode === 'json' || mode === 'javascript' || mode === 'yaml' || mode === 'xml';
-    const foldMode = closeBracketsMode;
+    appliedMode.current = mode;
     const state = EditorState.create({
       doc: value,
       extensions: [
@@ -835,21 +1033,14 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
         drawSelection(),
         highlightActiveLine(),
         EditorView.lineWrapping,
-        ...modeExtensions,
+        modeCompartment.current.of(modeConfigFor(mode)),
         diffHighlightField,
         // In-editor find for every consumer (Runestone / Variant / Edda). The
         // browser's own find can't reach text in a large scrolled buffer; this
         // can. Works in every mode alike. The count plugin adds "N of M".
         search({ top: true }),
         searchMatchCount,
-        keymap.of([
-          ...searchKeymap,
-          ...(closeBracketsMode ? closeBracketsKeymap : []),
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...(foldMode ? foldKeymap : []),
-          indentWithTab,
-        ]),
+        keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
         ...(placeholder ? [cmPlaceholder(placeholder)] : []),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
@@ -885,6 +1076,10 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
     });
     const view = new EditorView({ state, parent });
     viewRef.current = view;
+    // A page keeps the cursor it was last told about. A remount (Tree → Code,
+    // a reload after a save or rename) starts this editor at offset 0, so say
+    // so, or the page goes on navigating and copying from the old position.
+    onCursorRef.current?.(view.state.selection.main.head);
     if (highlightsRef.current && highlightsRef.current.length > 0) {
       view.dispatch({ effects: setDiffHighlights.of(highlightsRef.current) });
     }
@@ -893,8 +1088,16 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
       view.destroy();
     };
     // The view is created once per structural prop change; `value` flows
-    // through the sync effect below instead of re-creating the editor.
-  }, [readOnly, height, placeholder, mode]);
+    // through the sync effect below instead of re-creating the editor, and
+    // `mode` through the compartment effect below.
+  }, [readOnly, height, placeholder]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || appliedMode.current === mode) return;
+    appliedMode.current = mode;
+    view.dispatch({ effects: modeCompartment.current.reconfigure(modeConfigFor(mode)) });
+  }, [mode]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -989,6 +1192,12 @@ export const JsonEditor = forwardRef<JsonEditorHandle, JsonEditorProps>(function
         scrollIntoView: true,
       });
       view.focus();
+    },
+    placeCursor(offset: number) {
+      const view = viewRef.current;
+      if (!view) return;
+      const at = Math.min(offset, view.state.doc.length);
+      view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
     },
     revealOffset(offset: number) {
       const view = viewRef.current;
