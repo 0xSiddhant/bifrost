@@ -7,7 +7,7 @@ bifrost/
 ├── CLAUDE.md · AGENTS.md      # agent entry points → .agents/
 ├── bifrost                    # `./bifrost`: the repo task runner (scripts/bifrost/); NOT the LAN client (cli/)
 ├── .agents/                   # context/, rules/, memory/, plans/; skills → .claude/skills/
-├── .github/workflows/         # ci.yml, release.yml, audit.yml, sync-develop.yml
+├── .github/workflows/         # ci.yml, release.yml, publish-image.yml, audit.yml, sync-develop.yml
 ├── package.json               # npm workspaces: server, client, web, cli, e2e; root `overrides`
 ├── ecosystem.config.cjs       # PM2 apps (API, web host, mDNS), chosen by the launcher's flags
 ├── docker/ · compose/         # one Dockerfile per image; one compose file per piece
@@ -37,7 +37,7 @@ bifrost/
 │       └── assets/            # fonts, relic drawings, themes/*.json
 ├── cli/src/                   # the `bifrost` LAN client: commands/ over core/; output.ts owns the terminal
 ├── e2e/                       # browser/ (Playwright), api/, cli/, standalone/, perf/, support/; imports no product source
-├── scripts/                   # task-runner commands, launchers, backup, resilience, generators
+├── scripts/                   # task-runner commands, launchers, backup, resilience, generators; deploy-standalone.sh runs on the server
 ├── tools/micromatch-shim/     # in-repo replacement for micromatch (see decisions, dependency overrides)
 └── storage/                   # gitignored: uploads/ downloads/ tmp/ data/(app.db) logs/
 ```

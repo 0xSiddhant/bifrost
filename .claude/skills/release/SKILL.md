@@ -44,7 +44,7 @@ destroy the conventional-commit history the workflow reads).
    Do NOT bump the version or edit the changelog here — the workflow owns that.
 4. **Confirm the automation** (after the merge): the `Release` workflow run
    succeeds; a new `vX.Y.Z` tag and GitHub Release exist with both assets
-   attached (`bifrost-vX.Y.Z.tar.gz` and `bifrost-cli-X.Y.Z.tgz`); `CHANGELOG.md` updated; `develop` fast-forwarded to `main` (carries
+   attached (`bifrost-vX.Y.Z.tar.gz` and `bifrost-cli-X.Y.Z.tgz`); the **`Publish image`** run that publishing the Release starts succeeds and the package has `X.Y.Z` (with `DEPLOY_ENABLED`, its `deploy` job is green too: the site runs the new image); `CHANGELOG.md` updated; `develop` fast-forwarded to `main` (carries
    the `chore(release):` commit). Report the tag URL, release URL, and
    develop==main confirmation.
 5. **Record it**: a one-line docs PR into `develop` sets the *Latest release*
@@ -53,6 +53,7 @@ destroy the conventional-commit history the workflow reads).
 
 ## When it doesn't fire / needs a hand
 
+- **Release published but no `Publish image` run** → the Release was made with the default `GITHUB_TOKEN`, whose events start no workflow; `RELEASE_TOKEN` must make it. Actions → Publish image → Run workflow on the tag republishes it (docs/standalone.md).
 - **No release produced** and you expected one → check there was a `feat:`/`fix:`/
   breaking commit since the last tag (chore-only = intentionally no release).
 - **Back-merge failed** (develop diverged after the release commit) → merge

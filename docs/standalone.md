@@ -172,7 +172,82 @@ or write it into `build.args` there in place of the `${STANDALONE_SITE_URL?…}`
 
 After the first deploy, add the site to Google Search Console and Bing Webmaster Tools, and submit `https://<your site>/sitemap.xml` in each.
 
+## Deploy a published image
+
+Every release publishes the site as an image, so a server pulls it instead of pulling the code and building. `.github/workflows/publish-image.yml` starts when `release.yml` publishes a GitHub Release (so the version bump, the tag and the Release have all succeeded). It builds `docker/standalone.Dockerfile`, runs `scripts/standalone-smoke.sh` on the result, checks that `sitemap.xml` carries the public origin, and only then pushes to GitHub Container Registry as `ghcr.io/0xsiddhant/bifrost-standalone`. A `chore:` or `docs:` merge produces no release, so no image.
+
+| Tag | It is |
+|---|---|
+| `2.3.0` | that release, exactly |
+| `2.3` | the newest patch release of 2.3 |
+| `latest` | the newest release (only a real release moves it) |
+| `sha-abc1234` | the commit it was built from |
+
+It builds for `linux/amd64`. A server whose `uname -m` says `aarch64` needs `platforms: linux/amd64,linux/arm64` in both build steps of the workflow.
+
+**There is nothing to configure at run time**, for the reason under "Settings are build arguments" above. The workflow passes `STANDALONE_SITE_URL` (the repository variable of that name, else `https://bifrost.0xsiddhant.com`) and `BIFROST_COMMIT`; another build argument goes under `build-args` in the workflow's two build steps, and reaches the site with the next release. Publishing needs no secret of your own: the job pushes with its `GITHUB_TOKEN`.
+
+**Make the package public once.** The first push creates it, private. The image holds only the public site's files, so on github.com open your profile's Packages → `bifrost-standalone` → Package settings → Change visibility → Public, and a server pulls it without logging in. To keep it private, run `docker login ghcr.io` on the server once with a token that has `read:packages`.
+
+### On the server: one script
+
+`scripts/deploy-standalone.sh` is the `docker run` this site has always used (read-only, no capabilities, `no-new-privileges`, a `/tmp` tmpfs, published on loopback only), with a pull in front and a check behind. It needs Docker and nothing else, not even this repository:
+
+```bash
+bash scripts/deploy-standalone.sh 2.3.0     # a release; no argument means latest
+curl -fsSL https://raw.githubusercontent.com/0xSiddhant/bifrost/main/scripts/deploy-standalone.sh | bash -s -- 2.3.0
+ssh me@server 'bash -s -- 2.3.0' < scripts/deploy-standalone.sh    # from your own machine; what the workflow runs
+```
+
+It pulls the image (a failed pull leaves the running container alone), stops the running container and **renames it rather than deleting it**, starts the new one on `127.0.0.1:8003`, and asks nginx inside it for the home page for up to 30 seconds. Healthy, it deletes the old container. Not healthy, it prints the new container's log, removes it, and **starts the old container again, as it was run** (a hand-run one on another port included), then exits 1, so the site is never left on a build that does not answer. Exit 2 means the old one did not come back either. The container is named `bifrost-standalone`. `BIFROST_HOST_PORT`, `BIFROST_CONTAINER` and `BIFROST_IMAGE` change the port, the name and the image. `./bifrost docker deploy 2.3.0` runs it from a checkout.
+
+**Pointing nginx at it.** The container listens on **8003**, so the host nginx's `proxy_pass` names `http://127.0.0.1:8003` (the rest of the server block is the one under "Behind a host nginx"; keep `proxy_http_version 1.1`). From a container run by hand on 8002 the first time, with no gap in the site:
+
+```bash
+# 1. beside the old container, which keeps serving on 8002
+BIFROST_CONTAINER=bifrost-standalone-new bash scripts/deploy-standalone.sh 2.3.0
+# 2. in the site's server block: proxy_pass http://127.0.0.1:8003;
+sudo nginx -t && sudo systemctl reload nginx
+# 3. retire the old one and give the new one the usual name
+docker rm -f bifrost-standalone && docker rename bifrost-standalone-new bifrost-standalone
+```
+
+After that, a deploy is the script alone: nginx never changes.
+
+### Deploy it after every release
+
+The workflow's second job, `deploy`, runs that script on your server over ssh once the image is pushed, for a release only (a manual run publishes a trial tag and deploys nothing). It does nothing until you turn it on, because it needs credentials only you can create:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C 'bifrost deploy' -f bifrost-deploy     # on your computer
+ssh-copy-id -i bifrost-deploy.pub deploy@your.server                  # or append it to ~/.ssh/authorized_keys
+ssh-keyscan -t ed25519 your.server                                    # compare the key with the one your host shows you
+```
+
+Then, under the repository's Settings → Secrets and variables → Actions:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `DEPLOY_HOST` | the server's address |
+| Secret | `DEPLOY_USER` | the user to log in as; it must be allowed to run `docker` |
+| Secret | `DEPLOY_SSH_KEY` | the whole private key file, `bifrost-deploy` |
+| Secret | `DEPLOY_KNOWN_HOSTS` | the `ssh-keyscan` output, so the connection is refused for any other server |
+| Variable | `DEPLOY_ENABLED` | `true` |
+| Variable | `DEPLOY_SSH_PORT` | only if ssh is not on 22 |
+
+Membership of the `docker` group is root on that machine, so give this key its own user and keep it for this. A failed deploy, including a rollback, turns the job red.
+
+### Or from a Docker panel
+
+A panel that takes a compose file can run the image instead: `compose/standalone.image.yml` is the same container (default `127.0.0.1:8003`; `BIFROST_HOST_PORT` and `BIFROST_IMAGE_TAG` change the port and the tag). Paste it into the panel, or give it the file's raw URL on `main`. It has `pull_policy: always`, so a redeploy pulls `latest`. Use the script or the panel for a given port, not both. Locally, `docker compose -p bifrost-standalone -f compose/standalone.image.yml up -d`.
+
+### Trying it before a release
+
+Actions → Publish image → Run workflow, on a branch (the workflow file must be on the repository's default branch to be listed): it pushes `:<branch>` and `:sha-<7>`, never `latest`, and deploys nothing. Then `bash scripts/deploy-standalone.sh <branch>` on the server runs it. Run it on a tag to republish that release.
+
 ## Update it
+
+Running a published image? `bash scripts/deploy-standalone.sh` (above) is the update. To build from the checkout instead:
 
 ```bash
 git pull
