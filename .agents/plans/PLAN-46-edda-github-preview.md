@@ -6,11 +6,11 @@ Add a **GitHub** surface to Edda's preview pane. A visitor writing a README swit
 
 ## Gate
 
-No gate: independent of PLAN-45 and PLAN-47 (owner, 2026-11-28). Single PR. It shares `core/github/request.ts` and the e2e GitHub stub with PLAN-45; whichever of the two lands first creates each exactly as "The shared client" and "The shared e2e stub" below specify, and the other reuses them unchanged. PLAN-43 (per-tab drafts) edits `EddaPage.tsx` too, so whichever lands second rebases; the two share no behaviour.
+No gate: independent of PLAN-45 and PLAN-47 (owner, 2026-11-28). Single PR. It shares `core/github/request.ts` and the e2e GitHub stub with PLAN-45; whichever of the two lands first creates each exactly as "The shared client" and "The shared e2e stub" below specify, and the other reuses them unchanged.
 
 ## Verified against the codebase, not assumed
 
-Drafted 2026-11-28 against `develop` at `4b95207`.
+Re-verified 2026-11-29 against `develop` at `e2e1ff8`, after PLAN-43 and PLAN-44 merged; the Markdown core, `MarkdownPreview` and the symbols below are unchanged by them.
 
 - **Edda already renders on demand for large documents.** `EddaPage.tsx` holds `html`, `renderedRef` and `renderNow(src)`; `manualMode` (a pinned flag, or a document over `EDDA_LIVE_PREVIEW_MAX_KB`, 300 by default) switches off the live effect, and `previewStale = manualMode && previewVisible && text !== renderedRef.current` shows an `edda-preview-notice` bar with a **Refresh preview** button inside `edda-preview-wrap`. The GitHub surface reuses that idiom (a stale notice and a render button) instead of inventing one. The single-column (phone) layout toggles Edit/Preview with `pane`; the preview wrap is where the new switch goes in both layouts.
 - **One renderer, six mounts.** `renderMarkdown` (`core/markdown/render.ts`: `marked` 18 with `gfm: true`, highlight.js, heading ids, `DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'id'] })`) is called by `EddaPage`, `EddaPreviewPage`, `exportHtml.ts`, `features/previews/viewers.tsx`, `core/guide/GuidePanel.tsx` and `features/saga/SlideView.tsx`. Three of them mount it through `core/ui/MarkdownPreview` (`.md-preview`); Saga's slide body and the file-preview modal write their own `<div>` (`md-preview saga-slide__body`, `preview-markdown`); the export carries its own `<style>`, built from a `TOKENS` list that holds no `--ok`, `--warn`, `--danger` or `--accent-2`. A change to `buildMarked` reaches all six; its styles must reach all four surface shapes.
@@ -248,7 +248,7 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
   - [ ] Page and component tests: no request on switching or typing, one request on Render, stale after an edit, the over-limit refusal, a failure keeping the old HTML, the rate-limited message with its reset time, theme `mode` selecting the palette class, Esc/Tab order of the new controls.
 - [ ] **Docs**
   - [ ] `docs/github-preview.md`: what is sent, what GitHub sees, the limits (60 an hour, 400 KB), the callout syntax, what differs from github.com. `README.md`'s Edda line. The Markdown guide (above).
-  - [ ] At implementation: `context/architecture.md` (the GitHub surface, the stricter sanitizer, the callouts), `tech-stack.md` (a row: vendored GitHub markdown CSS, MIT, no dependency), `memory/progress.md`, `memory/decisions.md`, and the archive of this plan to `completed/`.
+  - [ ] At implementation: `context/architecture.md` (the GitHub surface, the stricter sanitizer, the callouts) and `tech-stack.md` (a row: vendored GitHub markdown CSS, MIT, no dependency); then, as `rules/git.md` says, mark the plan `done` in `memory/progress.md`, remove its row from `plans/README.md`, delete this file, and add `decisions.md` lines for any deviation.
 - [ ] **End to end**
   - [ ] `e2e/browser/edda-github-preview.spec.ts` declaring `routes('/edda')`: switching surfaces makes no request; Render makes exactly one; an edit makes the render stale and Render again makes a second; a callout renders locally with no GitHub call; a document over 400 KB is refused with no request; a rate limit shows its reset time; an unstubbed call fails the guard; the pane's palette follows a light and a dark theme.
   - [ ] `e2e/standalone/standalone.spec.ts`: the same render from the standalone build.
@@ -269,7 +269,7 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
 12. GitHub's HTML is never stored in a draft or a save, and neither it nor the document text is ever logged; the text leaves the browser only in the one render request; a failure is logged with its kind and status only.
 13. The feature works unchanged in the standalone build with no hub, and `./bifrost build --standalone` passes `check-standalone`.
 14. `client/src/core/github/request.ts` and `e2e/support/github-stub.ts` are the shared ones, byte-identical to PLAN-45's contract whichever plan created them.
-15. The toolbar and panes stay usable at 375, 390×664, 768 and 1280 px in Chromium and WebKit, and axe's `color-contrast` passes over the GitHub surface and the local callouts in all nine themes.
+15. The toolbar and panes stay usable at 375, 390×664, 768 and 1280 px in Chromium (CI) and WebKit (by hand, `./bifrost test e2e webkit`), and axe's `color-contrast` passes over the GitHub surface and the local callouts in all nine themes.
 16. The first-load bundle and CSS budgets are unchanged, `npm audit` reports 0 vulnerabilities, and no dependency is added.
 
 ## Test checklist
@@ -288,7 +288,7 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
 
 ### End to end (GitHub stubbed; CI never reaches it)
 
-- [ ] `edda-github-preview.spec.ts` and the standalone case, in Chromium desktop and mobile and WebKit; the export carries callout styles (`exportHtml.test.ts` and one journey download).
+- [ ] `edda-github-preview.spec.ts` and the standalone case, in Chromium desktop and mobile (CI) and on WebKit by hand (`./bifrost test e2e webkit`) before the release; the export carries callout styles (`exportHtml.test.ts` and one journey download).
 
 ### Live-verify and manual
 

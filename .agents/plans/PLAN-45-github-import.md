@@ -6,16 +6,15 @@ Give Runestone, Edda, Groot and Atlas a **From URL** action beside Import. The v
 
 ## Gate
 
-PLAN-43 and PLAN-44 merged. Single PR. **Independent of PLAN-46 and PLAN-47** (owner, 2026-11-28): none waits for another. They do share `core/github/request.ts` and the e2e GitHub stub; whichever of 45 and 46 lands first creates each exactly as "The shared client" and "The shared e2e stub" below specify, and the other reuses them unchanged.
-
-The two gates are the files this plan edits: PLAN-43 rewrites every editor's draft recovery and PLAN-44 rewrites Runestone's format handling and import (`.jsonl`), the same `importText` functions this plan feeds.
+None: PLAN-43 (#122) and PLAN-44 (#127) have merged, and this plan is independent of PLAN-46 and PLAN-47 (owner, 2026-11-28). Single PR. It shares `core/github/request.ts` and the e2e GitHub stub with PLAN-46; whichever of 45 and 46 lands first creates each exactly as "The shared client" and "The shared e2e stub" below specify, and the other reuses them unchanged.
 
 ## Verified against the codebase, not assumed
 
-Drafted 2026-11-28 against `develop` at `4b95207`, **before PLAN-43 and PLAN-44 landed**; the first task re-reads each point below against the merged code and corrects the plan where they moved.
+Re-verified 2026-11-29 against `develop` at `e2e1ff8`, after PLAN-43 and PLAN-44 merged.
 
-- **Each editor already has one import funnel.** `RunestonePage`, `EddaPage`, `GrootPage` and `AtlasPage` each define `importText(name, content, sizeBytes)` (Runestone's also takes a media `type`). It applies the document cap (`config.maxDocKb × 1024`, a build constant since PLAN-35), sets the buffer and the title from the file name, and toasts through the page's `ok`/`fail`. The file picker and the drop both call it; the drop alone checks the extension (`.json`/`.jsonc`; `.md`/`.markdown`/`.txt`; `.yaml`/`.yml`; `.xml`/`.plist`). Atlas's `importText` also refuses a binary plist with a `plutil` hint. A URL import is a third caller of the same function, which is what makes the three entry paths agree on caps, titles and toasts.
-- **A `.json` file always opens as strict JSON today.** Runestone's `formatOfFile(name, type)` (inline in the page) returns `'json'` on the extension alone, so a `tsconfig.json` full of comments opens red, and the plan's own example. `validateJson(text, format)` in `core/json/index.ts` already validates either format, and `core/contentFormat/registry.tsx`'s JSONC entry already uses the test "strict fails, JSONC passes". The new rule reuses both; it needs no parser.
+- **Each editor already has one import funnel, and it takes a `File`.** `RunestonePage` has `importFile(file)`; `EddaPage`, `GrootPage` and `AtlasPage` have `importText(name, content, sizeBytes)`, which their picker calls as `importText(file.name, await file.text(), file.size)`. Each applies the document cap (`config.maxDocKb × 1024`, a build constant since PLAN-35), sets the buffer and the title from the file name, and toasts through the page's `ok`/`fail`; the drop alone checks the extension (`.json`/`.jsonc`/`.jsonl`; `.md`/`.markdown`/`.txt`; `.yaml`/`.yml`; `.xml`/`.plist`). Atlas's also refuses a binary plist with a `plutil` hint. PLAN-44 made Runestone read a JSONL file from its **bytes** (`decodeJsonlFile(await file.arrayBuffer())` refuses non-UTF-8 and a CR not followed by LF, and reports a byte-order mark), so the shared dialog hands the editor a **`File`** built from the downloaded bytes and the picker's own code runs on it unchanged. A URL import is a third caller of the same funnel, which is what makes the three entry paths agree on caps, titles, toasts and JSONL's byte rules.
+- **A `.json` file always opens as strict JSON today.** `formatOfFile(name, type)` (inline in `RunestonePage`) maps `.jsonl`, `.jsonc` and `.json` (or their media types) to a format on the name alone, so a `tsconfig.json` full of comments opens red, which is this plan's own example. `validateJson(text, format)` in `core/json` already validates any format, and `core/contentFormat/registry.tsx`'s JSONC entry already uses the test "strict fails, JSONC passes". The new rule reuses both; it needs no parser.
+- **Drafts are per tab, and an import writes none.** PLAN-43 moved every editor's recovery into `core/draftCache.ts` (one record per tab, editor and workspace, mirroring the buffer; `rules/coding.md` forbids a feature's own key). An import only sets the buffer, so the record follows it and this plan adds nothing there. Today the picker replaces a non-empty buffer with no confirmation, and a URL import behaves the same way.
 - **The client contacts no other host today**, and the e2e net treats that as a rule: `e2e/support/guard-fixture.ts` installs a **context-level** route that aborts every non-loopback request (`isExternal`, `guards.ts`) and records an `external` violation. Playwright runs a **page-level** route before a context-level one, so a spec that stubs GitHub with `page.route` never reaches the guard's handler, while an unstubbed GitHub call still fails the test. The design leans on that precedence, so the first e2e task proves it before anything is built on it.
 - **The standalone checks do not trip on `https://api.github.com/…`.** `scripts/check-standalone.ts` fails on the substrings `/api/`, `EventSource` and `/go/`; `no-unversioned-api.test.ts` flags a quoted `/api/` not followed by `v<n>`. `https://api.github.com/repos/…` contains `/api.`, not `/api/`. A unit test builds the real request strings and runs both patterns over them, so a later edit cannot break this unseen.
 - **All four features are `needsHub: false`** (`core/features.ts`), so the import ships in the standalone build and must work with no hub. It is not wrapped in `hubOnly`/`__HUB__`: it never touches a Bifrost path.
@@ -32,7 +31,7 @@ Drafted 2026-11-28 against `develop` at `4b95207`, **before PLAN-43 and PLAN-44 
 
 - `client/src/core/github/`: a URL parser, the shared request client (`request.ts`, specified below) and the import orchestration over them, with typed errors and one message per failure.
 - `client/src/core/ui/ImportFromUrl.tsx` (+ its own `import-from-url.css`): the dialog, with the input, the Gist file list, the failure line, the remaining GitHub budget, the privacy line and **Copy link**.
-- A **From URL** button next to Import in all four editors, on the unsaved and the saved-document route alike (Import is on both), feeding each editor's own `importText`.
+- A **From URL** button next to Import in all four editors, on the unsaved and the saved-document route alike (Import is on both), feeding each editor's own import funnel (`importFile` in Runestone, `importText` in the others).
 - What loads: a file link (`github.com/…/blob/…`, `…/raw/…`, `raw.githubusercontent.com/…`), a Gist link (`gist.github.com/…`, `gist.githubusercontent.com/…`, with or without a revision), and, **Edda only**, a repository or `/tree/…` link, which loads that directory's README.
 - `resolveImportFormat` in `core/json/`, used by Runestone's picker, drop and URL import alike, so a `.json` that is JSONC opens as JSONC with one notice.
 - `?from=` prefill on the four unsaved routes.
@@ -54,12 +53,10 @@ Drafted 2026-11-28 against `develop` at `4b95207`, **before PLAN-43 and PLAN-44 
 
 ### One dialog for four editors; each editor says only what it accepts
 
-The four pages already duplicate their import code, and features may not import each other, so a shared control belongs in `core/ui/`. It takes the editor's rules (`accepts(name)`, a label for refusals, `readme`, `maxBytes`) and hands back a `GithubFile` to the editor's own `importText`. The editor keeps everything that is its own: the cap check, the title, Atlas's binary-plist refusal, Runestone's format. The dialog therefore cannot drift from the picker and the drop, because it ends in the same function.
+The four pages already duplicate their import code, and features may not import each other, so a shared control belongs in `core/ui/`. It takes the editor's rules (`accepts(name)`, a label for refusals, `readme`, `maxBytes`) and hands back a `File` to the editor's own import funnel. The editor keeps everything that is its own: the cap check, the title, Atlas's binary-plist refusal, Runestone's format. The dialog therefore cannot drift from the picker and the drop, because it ends in the same function.
 
 ```ts
 // core/github/import.ts
-export interface GithubFile { name: string; text: string; sizeBytes: number }
-
 export interface ImportRules {
   /** Does this editor open a file with this name? The same test its drop uses. */
   accepts(name: string): boolean;
@@ -86,7 +83,8 @@ export interface GistEntry {
 }
 
 export type ImportOutcome =
-  | { kind: 'file'; file: GithubFile; rate: RateInfo | null }
+  /** A `File` built from the downloaded bytes, so the editor's picker code runs on it unchanged. */
+  | { kind: 'file'; file: File; rate: RateInfo | null }
   | { kind: 'pick'; entries: GistEntry[]; preselect: string | null; rate: RateInfo | null };
 
 /** Parse, fetch, and decide. Throws `GithubError` or `ImportRefusal`; never returns a partial file. */
@@ -96,7 +94,7 @@ export function resolveGithubUrl(input: string, rules: ImportRules, fetchImpl?: 
  * The file a visitor chose from a `pick` outcome: its text as sent, or fetched
  * from `rawUrl` when it was truncated. Applies `rules.maxBytes` either way.
  */
-export function loadGistEntry(entry: GistEntry, rules: ImportRules, fetchImpl?: typeof fetch): Promise<GithubFile>;
+export function loadGistEntry(entry: GistEntry, rules: ImportRules, fetchImpl?: typeof fetch): Promise<File>;
 
 /** A refusal whose `message` is already written for the visitor. */
 export class ImportRefusal extends Error {}
@@ -109,7 +107,7 @@ export interface ImportFromUrlProps {
   onClose: () => void;
   rules: ImportRules;
   /** The editor's own import path: cap, title, format, toast. Called once, then the dialog closes. */
-  onImport: (file: GithubFile) => void | Promise<void>;
+  onImport: (file: File) => void | Promise<void>;
   /** Prefill from `?from=`; the dialog requests nothing until Load is pressed. */
   initialUrl?: string;
 }
@@ -137,7 +135,7 @@ For a file the request is `GET /repos/{owner}/{repo}/contents/{path}?ref={ref}` 
 
 ### What loads: the editor's own extension rule, decided from the link before any request
 
-The test is the drop's own, so the three paths agree: Runestone `.json`/`.jsonc` (and `.jsonl` once PLAN-44's rule is in `accepts`), Edda `.md`/`.markdown`/`.txt`, Groot `.yaml`/`.yml`, Atlas `.xml`/`.plist`. Content sniffing was rejected because the owner asked that the paths behave the same, and an extensionless file the picker would not take should not load by URL either. The stated limit is the same as the drop's: dotfiles with no extension (`.babelrc`) do not import. A `/tree/…` or bare repository link in an editor that has no README rule answers "paste a link to a file" (it never costs a request); a link in a Bifrost editor of the wrong type answers "Runestone opens .json and .jsonc files; this one is `x.yaml`" and names the right editor when one exists.
+The test is the drop's own, so the three paths agree: Runestone `.json`, `.jsonc` and `.jsonl`, Edda `.md`/`.markdown`/`.txt`, Groot `.yaml`/`.yml`, Atlas `.xml`/`.plist`. Content sniffing was rejected because the owner asked that the paths behave the same, and an extensionless file the picker would not take should not load by URL either. The stated limit is the same as the drop's: dotfiles with no extension (`.babelrc`) do not import. A `/tree/…` or bare repository link in an editor that has no README rule answers "paste a link to a file" (it never costs a request); a link in a Bifrost editor of the wrong type answers "Runestone opens .json and .jsonc files; this one is `x.yaml`" and names the right editor when one exists.
 
 ### Gists: one request, a picker only when there is a choice
 
@@ -145,9 +143,9 @@ The test is the drop's own, so the three paths agree: Runestone `.json`/`.jsonc`
 
 ### One rule decides which format a `.json` file opens as, for every Runestone entry path
 
-`resolveImportFormat(name, type, text)` in `core/json/importFormat.ts` replaces the inline `formatOfFile` and is what the picker, the drop and the URL import all call:
+`resolveImportFormat(name, type, text)` in `core/json/importFormat.ts` replaces the inline `formatOfFile`, and is what `importFile` calls for the picker, the drop and the URL import alike (it runs on the text, after `file.text()`; the JSONL branch, which reads bytes under PLAN-44's rules, is untouched):
 
-1. a `.jsonl` name → JSONL (PLAN-44); a `.jsonc` name or `application/jsonc` → JSONC, always, as PLAN-42 says;
+1. a `.jsonl` name or `application/jsonl` → JSONL; a `.jsonc` name or `application/jsonc` → JSONC, always, as PLAN-42 says;
 2. a `.json` name or `application/json`: clean as strict JSON → JSON; **fails strict but clean as JSONC → JSONC, with the notice** "Opened as JSONC: it has comments or trailing commas"; fails both → JSON, so the errors show as they do today;
 3. any other name → `null`, the current format is kept (the toast is unchanged).
 
@@ -159,7 +157,7 @@ A repository link is the first thing someone pastes into a Markdown editor. `rea
 
 ### `?from=` prefills and waits for one click
 
-The four unsaved editors read `from` once on mount, open the dialog with it as `initialUrl`, and remove the parameter with `replace` navigation so Back does not reopen it. Nothing is requested, nothing in the buffer or the draft is touched, and Esc closes it. Load then behaves as the file picker does (it replaces the buffer; PLAN-43's drafts are the safety net). This protects three things at once: a crawler or a link preview that runs the page's JavaScript cannot spend the shared budget, an opened link cannot overwrite work, and the visitor sees exactly what will be fetched. A saved document's page (`/<root>/:slug`) ignores the parameter, because opening a link must not offer to overwrite a saved document. The dialog's **Copy link** builds `${origin}${pathname}?from=${encodeURIComponent(url)}` from a parsed GitHub URL, so the feature can be used without hand-writing the parameter. On the LAN hub that link is only useful on the LAN; on the public standalone site it works for anyone.
+The four unsaved editors read `from` once on mount, open the dialog with it as `initialUrl`, and remove the parameter with `replace` navigation so Back does not reopen it. Nothing is requested, nothing in the buffer or the draft is touched, and Esc closes it. Load then behaves as the file picker does (it replaces the buffer with no confirmation, exactly as the picker does today). This protects three things at once: a crawler or a link preview that runs the page's JavaScript cannot spend the shared budget, an opened link cannot overwrite work, and the visitor sees exactly what will be fetched. A saved document's page (`/<root>/:slug`) ignores the parameter, because opening a link must not offer to overwrite a saved document. The dialog's **Copy link** builds `${origin}${pathname}?from=${encodeURIComponent(url)}` from a parsed GitHub URL, so the feature can be used without hand-writing the parameter. On the LAN hub that link is only useful on the LAN; on the public standalone site it works for anyone.
 
 ### The dialog says what happens, and the copy stays true
 
@@ -307,7 +305,6 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
 ## Task checklist
 
 - [ ] **Re-verify, then spike**
-  - [ ] Re-read every point of "Verified against the codebase" against the merged PLAN-43 and PLAN-44 code (each editor's `importText`, drop rules, `formatOfFile`, draft wiring) and correct this plan's file and function names in the same PR where they moved.
   - [ ] Run the six-point spike above in Chromium and WebKit against the real API, anonymously; write each outcome and any change to the design in the PR body.
   - [ ] Prove the e2e precedence: a spec's `page.route('https://api.github.com/**')` fulfils a request the context-level guard would abort, and the same request without the stub is still an `external` violation. Pin both in `e2e/support/guards.test.ts` or a guard spec.
 - [ ] **The shared client** (create `request.ts` and its test only if absent)
@@ -315,7 +312,7 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
   - [ ] `client/src/core/github/request.test.ts`: every error kind, rate parsing, the cap (a stream that never ends is cut), timeout, a caller abort, `POST` with a body and content type, the request init (`credentials`, `referrerPolicy`, no extra headers), and `decodeUtf8` against `File.text()` on a BOM and invalid UTF-8.
 - [ ] **Parsing and orchestration**
   - [ ] `core/github/url.ts`: `parseGithubUrl(input)` for every shape in the table of cases below, scheme optional, host exact (`github.com`, `www.github.com`, `raw.githubusercontent.com`, `gist.github.com`, `gist.githubusercontent.com`), no userinfo or port, owner/repo checked against `^[A-Za-z0-9._-]+$`, any `..` or empty segment refused, every path segment `encodeURIComponent`-ed when the request is built, `refs/heads/` and `refs/tags/` stripped, the Gist fragment kept as a hint, and `candidateSplits()` yielding at most three splits, shortest ref first, one for a 40-hex ref.
-  - [ ] `core/github/import.ts`: `resolveGithubUrl`, `loadGistEntry`, `ImportRules`, `GithubFile`, `GistEntry`, `ImportOutcome`, `ImportRefusal`, as specified. Extension test before any request; the split walk (stop on non-404, stop at once on anything else); README handling for `readme: true`; the Gist filter and `preselect`; truncated-file fetch; the cap on every path.
+  - [ ] `core/github/import.ts`: `resolveGithubUrl`, `loadGistEntry`, `ImportRules`, `GistEntry`, `ImportOutcome`, `ImportRefusal`, as specified. Extension test before any request; the split walk (stop on non-404, stop at once on anything else); README handling for `readme: true`; the Gist filter and `preselect`; truncated-file fetch; the cap on every path.
   - [ ] `core/github/url.test.ts` and `import.test.ts` with a stubbed `fetch`: the table of cases, the request counts (one for `main`, two for a slashed branch, one for a Gist, none for a refused extension or a folder link), and the failure messages. A test builds the real request strings and runs `check-standalone`'s needles and `no-unversioned-api`'s pattern over them.
 - [ ] **One format rule**
   - [ ] `core/json/importFormat.ts`: `resolveImportFormat(name, type, text)` as specified, exported from `core/json/index.ts`, with `FORMAT_FILE` as its one source for extensions.
@@ -325,13 +322,13 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
   - [ ] `core/ui/ImportFromUrl.tsx` + `import-from-url.css` (tokens only, `--accent-text` for any accent text, anchored on its own classes): labelled input, Load (Enter submits), busy state, the failure line (`role="alert"`), the Gist list with preselect, the remaining-budget line, the privacy line, **Copy link** (disabled until the input parses). `Modal` has no Escape key or focus handling and two other features rely on it as it is, so the dialog adds its own: focus moves to the input on open, Esc closes it, and focus returns to the From URL button on close. The scrim and the close button still work through `Modal`, which is left unchanged.
   - [ ] `ImportFromUrl.test.tsx`: success, each failure, a Gist with one file, several (choosing one, including a truncated entry fetched on choosing and an entry that cannot be imported), none and a preselect, `initialUrl` shows and does not request, Copy link, focus into the input on open, Esc closes, focus back on the button.
 - [ ] **The four editors**
-  - [ ] Runestone, Edda, Groot, Atlas: a **From URL** button beside Import (both routes), the dialog with the editor's `ImportRules`, `onImport` into its own `importText`. Edda sets `readme: true`. Check the toolbar at 375, 390×664 (WebKit's phone), 768 and 1280: PLAN-42's switch added a row on a phone, so a wrapped button must not push the editor under the fixed bottom nav.
+  - [ ] Runestone, Edda, Groot, Atlas: a **From URL** button beside Import (both routes), the dialog with the editor's `ImportRules`, `onImport` into its own funnel (`importFile` in Runestone, `importText` in the others). Edda sets `readme: true`. Check the toolbar at 375, 390×664 (WebKit's phone), 768 and 1280: PLAN-42's switch added a row on a phone, so a wrapped button must not push the editor under the fixed bottom nav.
   - [ ] `?from=` on the four unsaved routes only: open prefilled, strip the parameter with `replace`, no request.
   - [ ] Each page's test file gains: From URL imports through the funnel (cap, title, toast), and a saved-document route ignores `?from=`.
 - [ ] **Copy and docs**
   - [ ] `core/seo.ts` Runestone description ("your document never leaves your browser"); keep `seo.test.ts` in step.
   - [ ] The four guides: a short "Import from a GitHub link" paragraph each. `docs/github-import.md` (what is requested, what GitHub sees, the 60-an-hour limit, ref splitting, troubleshooting). `README.md`'s four editor lines.
-  - [ ] At implementation: `context/architecture.md` (a "GitHub from the browser" paragraph), `tech-stack.md` (a row: GitHub's public REST API, no dependency), `project-structure.md` (`core/github/`), `memory/progress.md`, `memory/decisions.md`, and the archive of this plan to `completed/`.
+  - [ ] At implementation: `context/architecture.md` (a "GitHub from the browser" paragraph), `tech-stack.md` (a row: GitHub's public REST API, no dependency) and `project-structure.md` (`core/github/`); then, as `rules/git.md` says, mark the plan `done` in `memory/progress.md`, remove its row from `plans/README.md`, delete this file, and add `decisions.md` lines for any deviation.
 - [ ] **End to end**
   - [ ] `e2e/support/github-stub.ts` (create only if absent) exactly as "The shared e2e stub" specifies, with a unit test of the reply defaults, the preflight answer and `assertNoUnhandled`; every GitHub spec calls `assertNoUnhandled()` in `afterEach`.
   - [ ] `e2e/browser/github-import.spec.ts`, declaring `routes('/runestone', '/edda', '/groot', '/atlas')`: each editor imports a file and (Edda) a README; Runestone imports a commented `tsconfig.json` as JSONC; a slashed branch makes two requests; a Gist with several files lets the visitor pick; a rate limit shows the reset time; an unstubbed GitHub call fails the guard; a `?from=` link prefills and makes no request; a saved document ignores it.
@@ -341,7 +338,7 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
 ## Acceptance criteria
 
 1. Runestone, Edda, Groot and Atlas each show a **From URL** button beside Import, on the unsaved and the saved-document route, and it opens a dialog.
-2. A public GitHub file link (`blob`, `raw`, `raw.githubusercontent.com`) whose name the editor accepts loads into that editor through the editor's own `importText`: the same cap, title and toast as the file picker.
+2. A public GitHub file link (`blob`, `raw`, `raw.githubusercontent.com`) whose name the editor accepts loads into that editor through the editor's own import funnel: the same cap, title and toast as the file picker (and, for `.jsonl`, the same byte rules).
 3. A Gist link with one accepted file loads it; with several, the dialog lists the accepted ones and loads the one chosen, preselecting the `#file-…` match; with none, it says what the Gist holds. A Gist costs one request.
 4. In Edda, a repository link or a `/tree/…` link loads that directory's README when its name is Markdown or text; in the other three editors such a link is refused with "paste a link to a file" and costs no request.
 5. A link of the wrong type is refused before any request, naming what the editor opens.
@@ -355,7 +352,7 @@ None on Bifrost's API: no route, no `server/openapi.json` change, no database ch
 13. The feature works unchanged in the standalone build with no hub, and `./bifrost build --standalone` passes `check-standalone`.
 14. No request is sent with `Authorization`, cookies, a referrer or any header that forces a preflight on a `GET`, and no Bifrost server route is involved.
 15. Runestone's marketing description no longer claims nothing leaves the browser, and the guides, `docs/github-import.md` and the README describe the feature and its limits.
-16. The toolbar of each editor stays usable at 375, 390×664, 768 and 1280 px in Chromium and WebKit, and the dialog passes axe's `color-contrast` in all nine themes.
+16. The toolbar of each editor stays usable at 375, 390×664, 768 and 1280 px in Chromium (CI) and WebKit (by hand, `./bifrost test e2e webkit`), and the dialog passes axe's `color-contrast` in all nine themes.
 17. `request.ts` is the shared client as specified, and PLAN-46 can reuse it without editing it.
 18. The first-load bundle budget is unchanged (the feature lives in the four lazy editor chunks), `npm audit` reports 0 vulnerabilities, and no dependency is added.
 
@@ -378,7 +375,7 @@ The table of link cases (`url.test.ts`): `github.com/o/r/blob/main/a.json`; `…
 
 ### End to end (GitHub stubbed; CI never reaches it)
 
-- [ ] `github-import.spec.ts` and the standalone additions as listed in the tasks, in Chromium desktop and mobile and WebKit.
+- [ ] `github-import.spec.ts` and the standalone additions as listed in the tasks, in Chromium desktop and mobile (CI), and on WebKit by hand (`./bifrost test e2e webkit`) before the release.
 
 ### Live-verify and manual
 

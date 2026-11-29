@@ -10,11 +10,11 @@ No gate: independent of PLAN-45 and PLAN-46 (owner, 2026-11-28). Single PR. Unli
 
 ## Verified against the codebase, not assumed
 
-Drafted 2026-11-28 against `develop` at `4b95207`.
+Re-verified 2026-11-29 against `develop` at `e2e1ff8`; the toolbox, the SEO list, the offline warm-load, `check-standalone` and `Modal` are unchanged by PLAN-43 and PLAN-44.
 
 - **How a tool is added.** `features/toolbox/registry.tsx` holds the `TOOLS` array (`id`, `title`, `hint`, `icon`, `module: 'toolbox'`, `layout: 'split' | 'full'`); card colour follows **position**, so a card added at the end recolours nothing. `ToolBody.tsx` switches on the id over components in `tools/`, with pure logic in `lib/`; all bodies ship as **one** lazy chunk, and its own comment says "a tool that ever pulls a dependency over ~20 kB earns its own chunk". `useToolState(key, initial)` keeps scratch input in a module-level `Map` (deliberately not `localStorage`) so a panel survives close and reopen. Output controls follow `Base64Tool`/`UuidTool`: `Button`, `Input`/`Textarea` from `core/ui/Field`, `copyText` + `notify`, `saveText`/`saveBlob` from `core/saveBlob`, the `tool-bar`, `tool-chiprow` and `tool-pair` classes in `toolbox.css`.
 - **The public pages follow the registry.** `core/seo.ts` builds one page per in-place tool with `tool(id, heading, description)`, and `features/toolbox/seo.test.ts` fails unless the SEO list equals the registry's in-place tools, in order. The standalone build prerenders each (PLAN-35).
-- **Offline mode warms the toolbox as one import.** `app/offlineWarmLoad.ts` maps `toolbox` to `import('../features/toolbox/ToolBody')`; `docs/offline-mode.md` and `architecture.md` say "thirteen" tools in four places.
+- **Offline mode warms the toolbox as one import.** `app/offlineWarmLoad.ts` maps `toolbox` to `import('../features/toolbox/ToolBody')`; `docs/offline-mode.md` says "thirteen" tools in two places (`architecture.md` no longer names a count).
 - **`check-standalone.ts` would fail on this data as it stands.** It fails the standalone build on the substrings `/api/`, `EventSource` and `/go/`. A third-party copy of `github/gitignore` (npm `gitignore-templates@0.0.6`, CC0-1.0, date unknown: 122 root and 58 `Global/` templates) contains two hits: `Dart.gitignore` line 13 (`doc/api/`) and `Node.gitignore` line 32 (a link to `nodejs.org/api/addons.html`). 728 SPDX licence texts contained none. The repository changes, so a refresh can add or remove hits. This is handled by the data format (see the decision), not by loosening the check.
 - **JSON can be imported as text.** `tsconfig.base.json` has `resolveJsonModule`, and the client already imports `?raw` text (the Guide's per-page Markdown, PLAN-30), so `import raw from './x.json?raw'` is an existing pattern; `precompress.ts` compresses the emitted chunks.
 - **The licences API's shape is from GitHub's documentation, not a call.** `GET /licenses` (paged, 30 by default) lists keys; `GET /licenses/{key}` has `key`, `name`, `spdx_id`, `description`, `featured`, `body` and three arrays of rule **keys** (`permissions`, `conditions`, `limitations`: `commercial-use`, `include-copyright`, `liability`, …), not labels or descriptions for them. The wording of those keys therefore has to come from the tool (decision below). The first task checks each of these against the real response.
@@ -160,8 +160,8 @@ None. No Bifrost route, no `server/openapi.json` change, no database change, and
   - [ ] Register it: `TOOLS` (last, `layout: 'full'`, `FileIcon`), `ToolBody`'s switch, the `core/seo.ts` page (heading "Free .gitignore and LICENSE file generator", a description that says it runs in the browser), and keep `registry.test.ts` and `seo.test.ts` in step.
 - [ ] **Offline mode and docs**
   - [ ] `app/offlineWarmLoad.ts`: `toolbox` warms `ToolBody` and both panes; update its comment and its test; measure the added warm-load weight and write it in `docs/offline-mode.md`.
-  - [ ] "Thirteen" becomes "fourteen" in `docs/offline-mode.md` (two places) and `architecture.md` (two places); `README.md` gets the tool in its Diagon Alley line; `docs/boilerplate.md` (what the data is, where it comes from, how to refresh it, the `/` escape and why).
-  - [ ] At implementation: `context/architecture.md`, `tech-stack.md` (no dependency added), `project-structure.md` (`data/`, `scripts/boilerplate/`), `memory/progress.md`, `memory/decisions.md`, and the archive of this plan to `completed/`.
+  - [ ] "Thirteen" becomes "fourteen" in `docs/offline-mode.md` (two places); `README.md` gets the tool in its Diagon Alley line; `docs/boilerplate.md` (what the data is, where it comes from, how to refresh it, the `/` escape and why).
+  - [ ] At implementation: `context/architecture.md` (the toolbox's data chunks), `tech-stack.md` (no dependency added) and `project-structure.md` (`data/`, `scripts/boilerplate/`); then, as `rules/git.md` says, mark the plan `done` in `memory/progress.md`, remove its row from `plans/README.md`, delete this file, and add `decisions.md` lines for any deviation.
 - [ ] **End to end**
   - [ ] `e2e/browser/toolbox.spec.ts` (the existing journey that already declares `/diagon-alley/:toolId`; the new cases join it): pick Swift, Global/macOS and Global/Xcode in that order and check the copied text's order and headers; filter by typing; pick MIT, set a year and a holder, check the filled text and that a leftover placeholder is announced for a licence that has one; download both files and check their names; the tool makes no network request at all (the existing guard is the proof).
   - [ ] `e2e/standalone/standalone.spec.ts`: the same tool from the standalone build, and the prerendered `/diagon-alley/boilerplate` page is in the build.
@@ -181,7 +181,7 @@ None. No Bifrost route, no `server/openapi.json` change, no database change, and
 10. `./bifrost boilerplate` regenerates both files deterministically from GitHub's data, validates them before writing, leaves the old files untouched on any failure, stops with the reset time on a rate limit, and the committed files carry their `generatedAt` and source, which the tool displays.
 11. The committed data passes its test (shape, ids, counts, required entries, every rule key known to the tool's table), and the generator's pure parts are tested without a network, `git` or a token.
 12. The SEO page exists in the standalone build and `seo.test.ts` and `registry.test.ts` pass; the docs say "fourteen" tools wherever they said "thirteen".
-13. The tool is usable at 375, 390×664, 768 and 1280 px in Chromium and WebKit, keyboard-complete, and axe's `color-contrast` passes in all nine themes.
+13. The tool is usable at 375, 390×664, 768 and 1280 px in Chromium (CI) and WebKit (by hand, `./bifrost test e2e webkit`), keyboard-complete, and axe's `color-contrast` passes in all nine themes.
 14. The first-load bundle and CSS budgets are unchanged, `npm audit` reports 0 vulnerabilities, and no dependency is added.
 
 ## Test checklist
@@ -199,7 +199,7 @@ None. No Bifrost route, no `server/openapi.json` change, no database change, and
 
 ### End to end
 
-- [ ] The journeys above in Chromium desktop and mobile and WebKit, hub and standalone, including the offline one.
+- [ ] The journeys above in Chromium desktop and mobile (CI) and on WebKit by hand (`./bifrost test e2e webkit`) before the release, hub and standalone, including the offline one.
 
 ### Live-verify and manual
 
