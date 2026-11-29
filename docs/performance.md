@@ -160,3 +160,16 @@ Same method, Lighthouse 13.5.0, both builds served by the web host (the standalo
 The audits the owner's report flagged, on the standalone `/`: unused CSS and render-blocking requests went from failing (14 KiB unused; the stylesheet blocking for 300 ms) to passing; unused JavaScript from 40 to 29 KiB; the longest request chain from 325 to 95 ms (the hub's from 221 to 57 ms, Runestone's from 510 to 61 ms). The first load went from 125.8 to 108.7 KB gzipped (the standalone build's from 126.3 to 108.8), its CSS from 17.2 to 9.1. Layout shift stayed 0 in every run.
 
 The relics are fetched once the browser is idle, not during the first render: started during it, their chunk landed inside Lighthouse's simulated page load and moved the standalone LCP from 2.6 to 2.8 s.
+
+### Before the v2.3.0 release
+
+Lighthouse 13.5.0 (Chrome 158), mobile preset, headless, median of three, on this repository's Linux dev container, both builds served by the web host (the standalone one in its `--standalone` mode). v2.2.0 was built from `main` beside `develop` and the two were measured in alternation, so the comparison holds on this machine only:
+
+| Page | v2.2.0 | `develop` (v2.3.0) |
+|---|---|---|
+| Hub `/` | 93 (93 / 94 / 93): FCP 1.9 s, LCP 2.9 s, TBT 69 ms, 222 KB | 94 (86 / 94 / 94): FCP 2.0 s, LCP 2.7 s, TBT 135 ms, 240 KB |
+| Hub `/runestone` | 80 (81 / 80 / 79): FCP 2.6 s, LCP 4.3 s, TBT 129 ms, 465 KB | 76 (76 / 76 / 77): FCP 2.8 s, LCP 4.5 s, TBT 189 ms, 496 KB |
+| Standalone `/` | 95 (96 / 95 / 95): FCP 2.0 s, LCP 2.5 s, TBT 65 ms, 212 KB | 94 (93 / 94 / 94): FCP 2.1 s, LCP 2.8 s, TBT 48 ms, 231 KB |
+| Standalone `/runestone` | 79 (79 / 79 / 79): FCP 2.7 s, LCP 4.4 s, TBT 136 ms, 466 KB | 78 (78 / 73 / 78): FCP 2.8 s, LCP 4.7 s, TBT 125 ms, 497 KB |
+
+Layout shift was 0, and accessibility and best practices 100, in every run of both. The home pages are unchanged within noise (the hub's blocking time spans 98–255 ms against 56–138 ms). Runestone is the one page that moved, consistently: about 30 KB more, in three near-equal parts, per-tab drafts (PLAN-43: the drafts protocol, coordinator and notices), the Yule season's decorations, and JSON Lines (PLAN-44: the JSONL core, its editor mode and the Record Navigator). The first load grew from 108.7 to 113.1 KB gzipped (standalone 108.8 to 113.7) with the drafts tab session and the decoration slots, none of it JSONL; the standalone home page's LCP, 0.3 s later in every run, follows the season's chunk.
