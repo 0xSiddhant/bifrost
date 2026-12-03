@@ -77,8 +77,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json CHANGELOG.md README.md \
-            server/package.json client/package.json cli/package.json
+          # Every workspace's package.json, read from the root's `workspaces`:
+          # `npm version --workspaces` above bumps them all, and the lockfile
+          # with them, so committing only some left the lockfile naming
+          # versions the others never had (web and e2e, up to v2.3.0).
+          mapfile -t workspace_manifests < <(node -p "require('./package.json').workspaces.map((w) => w + '/package.json').join('\n')")
+          git add package.json package-lock.json CHANGELOG.md README.md "${workspace_manifests[@]}"
           git commit -m "chore(release): v${VERSION}"
           git tag "v${VERSION}"
           # Push the branch and the tag as separate refs. `--follow-tags` only
