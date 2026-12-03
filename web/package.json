@@ -1,6 +1,6 @@
 {
   "name": "@bifrost/web",
-  "version": "1.4.0",
+  "version": "2.3.1",
   "private": true,
   "description": "The hub's web host (PLAN-36): serves the client on PORT, forwards the API paths to the API server on loopback, and answers for bifrost.local",
   "type": "module",

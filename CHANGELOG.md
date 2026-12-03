@@ -1,6 +1,22 @@
 # Changelog
 
 
+## v2.3.1
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.0...v2.3.1)
+
+### 🩹 Fixes
+
+- **client:** Patch seven npm advisories (react-router 7.18.7, tooling) ([a7eda0d](https://github.com/0xSiddhant/bifrost/commit/a7eda0d))
+
+### 🤖 CI
+
+- **release:** Commit every workspace's bumped package.json ([3b2d0d1](https://github.com/0xSiddhant/bifrost/commit/3b2d0d1))
+
+### ❤️ Contributors
+
+- Claude
+
 ## v2.3.0
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.2.0...v2.3.0)
