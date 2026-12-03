@@ -12,7 +12,8 @@ edit versions or the changelog yourself.
 3. The push to `main` triggers `release.yml`, which — untouched by humans —:
    - reads every commit since the last tag and computes the bump
      (`feat:` → minor, `fix:` → patch, `!` / `BREAKING CHANGE` → major);
-   - bumps the root + `server` + `client` + `cli` `package.json` and regenerates
+   - bumps the root and every workspace's `package.json` (`server`, `client`,
+     `web`, `cli`, `e2e`: the root's `workspaces`, all committed) and regenerates
      `CHANGELOG.md` (changelogen);
    - rewrites the block between `<!-- CLI_INSTALL_START -->` and
      `<!-- CLI_INSTALL_END -->` in `README.md` with that version's real

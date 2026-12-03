@@ -7,7 +7,8 @@ description: Cut a Bifrost release (develop → main). The version bump, changel
 
 `.github/workflows/release.yml` runs on every push to `main`: it computes the
 semver bump from conventional commits since the last tag, bumps root + workspace
-`package.json` (server, client **and cli** — three since PLAN-27), regenerates
+`package.json` (every workspace in the root's `workspaces`: server, client, web,
+cli and e2e), regenerates
 `CHANGELOG.md` (changelogen), rewrites root `README.md`'s CLI install command
 between its `<!-- CLI_INSTALL_START -->` markers, commits
 `chore(release): vX.Y.Z`, tags, publishes a GitHub Release with **two assets**
