@@ -1,0 +1,22 @@
+# Dependabot opens a pull request into main, the default branch, as soon as a
+# security advisory is published against any npm dependency, direct or
+# transitive, so the daily audit (audit.yml) is no longer the first to notice.
+# It works only with "Dependabot alerts" and "Dependabot security updates"
+# switched on in the repository's settings (docs/releasing.md, "Security
+# updates").
+#
+# Version updates are off (open-pull-requests-limit: 0): only security updates
+# open pull requests, and they have their own limit.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    # Conventional Commits, which commitlint enforces and release.yml reads: a
+    # runtime dependency's fix is `fix:`, so merging it cuts a patch release
+    # (and a new standalone image); a dev-only one is `chore:` and cuts none.
+    commit-message:
+      prefix: fix
+      prefix-development: chore
