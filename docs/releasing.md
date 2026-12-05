@@ -97,6 +97,24 @@ bump. The sync runs on every push to `main` except develop→main merges and
 on `develop` too. If the sync hits a merge conflict the job fails — merge `main`
 into `develop` manually.
 
+## Security updates
+
+`.github/dependabot.yml` has Dependabot open a pull request into `main` as soon
+as a security advisory is published against any npm dependency, direct or
+transitive, instead of the daily `audit.yml` run being the first to notice.
+Version updates are off: it opens security fixes only.
+
+- A runtime dependency's fix is titled `fix: bump …`. Merging it cuts a patch
+  release and a new standalone image, exactly like a hand-made hotfix.
+- A dev-only dependency's fix is titled `chore: bump …` and cuts no release.
+- Review it like any hotfix: CI must be green, and the `npm audit` rules in
+  `.agents/rules/coding.md` still apply (prove the fix on what uses the
+  package).
+
+**One-time setup:** in the repository's Settings → Advanced Security (called
+"Code security" on some plans), switch on **Dependabot alerts** and
+**Dependabot security updates**. Without them the file does nothing.
+
 ## Deliberately excluded
 
 No npm publish (not a library — the CLI ships as a Release asset installed by
