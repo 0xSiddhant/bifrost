@@ -5,6 +5,13 @@ import {
   type BrowserContextOptions,
   type Page,
 } from '@playwright/test';
+import {
+  attachDiagnostics,
+  collectDiagnostics,
+  DiagnosticsLog,
+  formatDiagnostics,
+  shouldReport,
+} from './diagnostics.js';
 import { attachGuard, useGuard, type GuardState } from './guard-fixture.js';
 import { switchOffSeasonDecorations } from './season.js';
 import { startServer, type E2EServer, type StartServerOptions } from './server.js';
@@ -23,6 +30,8 @@ import { startServer, type E2EServer, type StartServerOptions } from './server.j
  *   unallowed violation, even when every assertion passed.
  * - Every such context is a device with the season's snowfall switched off
  *   (season.ts), unless the test opts in with `seasonDecorations`.
+ * - Every such context keeps diagnostics (diagnostics.ts), printed into the
+ *   log when the test fails.
  */
 
 /** The worker option a project sets (`cloud` boots a `DEPLOY_PROFILE=cloud` server). */
@@ -42,6 +51,8 @@ interface TestFixtures {
    */
   seasonDecorations: boolean;
   guard: GuardState;
+  /** The console and clipboard record of every guarded context, for a failure's report. */
+  diagnostics: DiagnosticsLog;
   /** A second (third, …) device: a separate browser context, so a separate deviceId. */
   newDevice: (options?: { baseURL?: string }) => Promise<Page>;
   /** A test-scoped server of its own, stopped and cleaned up after the test. */
@@ -81,13 +92,18 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await useGuard(use, testInfo);
   },
 
-  context: async ({ context, guard, seasonDecorations }, use) => {
+  diagnostics: async ({}, use) => {
+    await use(new DiagnosticsLog());
+  },
+
+  context: async ({ context, guard, diagnostics, seasonDecorations }, use) => {
     attachGuard(context, guard);
+    await attachDiagnostics(context, diagnostics);
     if (!seasonDecorations) await switchOffSeasonDecorations(context);
     await use(context);
   },
 
-  newDevice: async ({ browser, guard, baseURL, seasonDecorations }, use, testInfo) => {
+  newDevice: async ({ browser, guard, diagnostics, baseURL, seasonDecorations }, use, testInfo) => {
     const contexts: BrowserContext[] = [];
     const projectUse = testInfo.project.use as BrowserContextOptions;
     await use(async (options = {}) => {
@@ -98,6 +114,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       }
       const context = await browser.newContext(contextOptions);
       attachGuard(context, guard);
+      await attachDiagnostics(context, diagnostics);
       if (!seasonDecorations) await switchOffSeasonDecorations(context);
       contexts.push(context);
       return context.newPage();
@@ -121,11 +138,20 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 });
 
 // Attach the worker server's own output to any failing test: a client symptom
-// is very often a server-side line.
-test.afterEach(async ({ server }, testInfo) => {
-  if (testInfo.status !== testInfo.expectedStatus) {
-    await testInfo.attach('server-output', { body: server.output(), contentType: 'text/plain' });
-  }
+// is very often a server-side line. The page's own side (its visible messages,
+// clipboard writes and console) is printed as well as attached: the CI log is
+// what can be read without downloading the report.
+// A test the guard will fail at teardown counts too (shouldReport).
+test.afterEach(async ({ server, diagnostics, guard }, testInfo) => {
+  if (!shouldReport(testInfo.status, testInfo.expectedStatus, guard.violations.length)) return;
+  await testInfo.attach('server-output', { body: server.output(), contentType: 'text/plain' });
+  const report = formatDiagnostics(
+    testInfo.titlePath.slice(1).join(' › '),
+    await collectDiagnostics(diagnostics),
+    diagnostics.console,
+  );
+  process.stdout.write(`${report}\n`);
+  await testInfo.attach('diagnostics', { body: report, contentType: 'text/plain' });
 });
 
 export { expect };
