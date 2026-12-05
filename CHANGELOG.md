@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v2.3.2
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.1...v2.3.2)
+
+### 🩹 Fixes
+
+- **client:** Take dompurify 3.5.1 for two sanitizer advisories ([e210e9b](https://github.com/0xSiddhant/bifrost/commit/e210e9b))
+
+### ❤️ Contributors
+
+- Claude
+
 ## v2.3.1
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.0...v2.3.1)
