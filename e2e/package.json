@@ -1,6 +1,6 @@
 {
   "name": "@bifrost/e2e",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "private": true,
   "description": "End-to-end safety net: the built app in real browsers, the installed CLI, the black-box API suite (PLAN-32a, PLAN-33), and the on-demand load harness (PLAN-34)",
   "type": "module",
