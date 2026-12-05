@@ -68,6 +68,8 @@ const DEVICE_OPTION_KEYS = [
   'locale',
   'timezoneId',
   'colorScheme',
+  // A second device gets the project's clipboard grant too (playwright.config.ts).
+  'permissions',
 ] as const;
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({

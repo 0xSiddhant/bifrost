@@ -19,6 +19,17 @@ const chromiumLaunch = chromiumExecutable
   ? { launchOptions: { executablePath: chromiumExecutable } }
   : {};
 
+// Playwright's headless Chromium (what CI runs) refuses
+// navigator.clipboard.writeText with "Write permission denied" unless the
+// context is granted it, even on a click. Without the grant every copy in the
+// journeys took core/copy's execCommand fallback after an awaited rejection, a
+// path no real browser takes: Chrome on https has the permission, and a LAN
+// device on plain http has no navigator.clipboard, so it falls back at once.
+// The journey that failed now and then in CI ("Line 2 copied" never came) was
+// on that path. The fallback is covered by client/src/core/copy.test.ts, and
+// WebKit (no such permission) by hand.
+const chromiumClipboard = { permissions: ['clipboard-read', 'clipboard-write'] };
+
 // WebKit runs by hand only (owner, 2026-11-27): `./bifrost test e2e webkit`
 // sets this. CI's WebKit, in a container with no GPU, failed journeys for
 // reasons a real iPhone does not have, so it is no longer a gate; run it
@@ -45,8 +56,6 @@ export default defineConfig<object, WorkerOptions>({
   use: {
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // Device B and the shell's clipboard copy buttons need a real clipboard in
-    // Chromium; WebKit has no such permission and uses the app's fallback.
     actionTimeout: 15_000,
   },
   projects: [
@@ -57,6 +66,7 @@ export default defineConfig<object, WorkerOptions>({
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 900 },
         ...chromiumLaunch,
+        ...chromiumClipboard,
       },
     },
     {
@@ -69,6 +79,7 @@ export default defineConfig<object, WorkerOptions>({
         // control under the bottom nav showed only at this height, PR #119).
         viewport: devices['iPhone 14'].viewport,
         ...chromiumLaunch,
+        ...chromiumClipboard,
       },
     },
     ...(withWebkit
@@ -95,6 +106,7 @@ export default defineConfig<object, WorkerOptions>({
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 900 },
         ...chromiumLaunch,
+        ...chromiumClipboard,
       },
     },
   ],
