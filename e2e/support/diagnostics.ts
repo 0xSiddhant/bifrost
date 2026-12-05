@@ -115,6 +115,27 @@ export function installClipboardProbe(target?: ProbeTarget): void {
   }
 }
 
+type TestStatus = 'passed' | 'failed' | 'timedOut' | 'skipped' | 'interrupted';
+
+/**
+ * Whether a test's diagnostics should be printed, decided in `afterEach`,
+ * while its pages are still open. The guard (guard-fixture.ts) fails a test
+ * only at fixture teardown, after this hook, so a test whose assertions passed
+ * but whose guard holds a violation reads `passed` here and fails anyway: it is
+ * reported. A test expected to fail (`test.fail`, the guard's own harness
+ * tests) still reads `passed` here, and the guard failing it is what it expects:
+ * it is not. Violations held back as navigation cancels are settled only at
+ * teardown, so a failure from those alone is not seen here.
+ */
+export function shouldReport(
+  status: TestStatus | undefined,
+  expectedStatus: TestStatus,
+  pendingViolations: number,
+): boolean {
+  const outcome = status === 'passed' && pendingViolations > 0 ? 'failed' : status;
+  return outcome !== expectedStatus && outcome !== 'passed' && outcome !== 'skipped';
+}
+
 /** What one test keeps: the contexts it guarded and their recent console lines. */
 export class DiagnosticsLog {
   readonly contexts: BrowserContext[] = [];

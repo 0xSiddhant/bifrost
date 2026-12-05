@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatDiagnostics,
   installClipboardProbe,
+  shouldReport,
   type ClipboardCall,
   type ProbeTarget,
 } from './diagnostics.js';
@@ -141,5 +142,30 @@ describe('formatDiagnostics', () => {
   it('cuts a very long message', () => {
     const report = formatDiagnostics('t', [], [{ type: 'log', text: 'x'.repeat(1000), url: '' }]);
     expect(report).toContain(`[log] ${'x'.repeat(300)}…`);
+  });
+});
+
+describe('shouldReport', () => {
+  it('reports a failed assertion or a timeout', () => {
+    expect(shouldReport('failed', 'passed', 0)).toBe(true);
+    expect(shouldReport('timedOut', 'passed', 0)).toBe(true);
+  });
+
+  it('reports a test the guard will fail at teardown, though it reads passed here', () => {
+    expect(shouldReport('passed', 'passed', 2)).toBe(true);
+  });
+
+  it('stays quiet for a clean pass and a skip', () => {
+    expect(shouldReport('passed', 'passed', 0)).toBe(false);
+    expect(shouldReport('skipped', 'skipped', 0)).toBe(false);
+  });
+
+  it('stays quiet for a test expected to fail, the guard harness included', () => {
+    // test.fail whose guard fails it at teardown: reads passed here, as expected.
+    expect(shouldReport('passed', 'failed', 1)).toBe(false);
+    // test.fail that fails its own assertion.
+    expect(shouldReport('failed', 'failed', 0)).toBe(false);
+    // test.fail that will pass unexpectedly: Playwright reports that, and there is no page state to show.
+    expect(shouldReport('passed', 'failed', 0)).toBe(false);
   });
 });

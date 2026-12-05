@@ -10,6 +10,7 @@ import {
   collectDiagnostics,
   DiagnosticsLog,
   formatDiagnostics,
+  shouldReport,
 } from './diagnostics.js';
 import { attachGuard, useGuard, type GuardState } from './guard-fixture.js';
 import { switchOffSeasonDecorations } from './season.js';
@@ -140,17 +141,17 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 // is very often a server-side line. The page's own side (its visible messages,
 // clipboard writes and console) is printed as well as attached: the CI log is
 // what can be read without downloading the report.
-test.afterEach(async ({ server, diagnostics }, testInfo) => {
-  if (testInfo.status !== testInfo.expectedStatus) {
-    await testInfo.attach('server-output', { body: server.output(), contentType: 'text/plain' });
-    const report = formatDiagnostics(
-      testInfo.titlePath.slice(1).join(' › '),
-      await collectDiagnostics(diagnostics),
-      diagnostics.console,
-    );
-    process.stdout.write(`${report}\n`);
-    await testInfo.attach('diagnostics', { body: report, contentType: 'text/plain' });
-  }
+// A test the guard will fail at teardown counts too (shouldReport).
+test.afterEach(async ({ server, diagnostics, guard }, testInfo) => {
+  if (!shouldReport(testInfo.status, testInfo.expectedStatus, guard.violations.length)) return;
+  await testInfo.attach('server-output', { body: server.output(), contentType: 'text/plain' });
+  const report = formatDiagnostics(
+    testInfo.titlePath.slice(1).join(' › '),
+    await collectDiagnostics(diagnostics),
+    diagnostics.console,
+  );
+  process.stdout.write(`${report}\n`);
+  await testInfo.attach('diagnostics', { body: report, contentType: 'text/plain' });
 });
 
 export { expect };
