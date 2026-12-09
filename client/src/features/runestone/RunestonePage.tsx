@@ -849,7 +849,7 @@ export function RunestonePage() {
           <Button
             variant="ghost"
             onClick={downloadDocument}
-            disabled={empty}
+            disabled={blank}
             title={`Download ${fileName}`}
           >
             Download

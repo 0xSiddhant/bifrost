@@ -125,7 +125,7 @@ describe('RunestonePage — JSON and JSONC', () => {
     await act(async () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    // file.text() resolves on a later task; Download waits for the debounce.
+    // file.text() resolves on a later task; the checks wait for the debounce.
     await settle();
   };
 
