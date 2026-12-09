@@ -8,15 +8,29 @@ describe('fileNameFor', () => {
   });
 
   it('drops path separators, reserved and control characters', () => {
-    expect(fileNameFor('../a/b\\c:d*e?f"g<h>i|j\u0000k\u001fl', 'stone', '.json')).toBe(
-      '..abcdefghijkl.json',
+    expect(fileNameFor('a/b\\c:d*e?f"g<h>i|j\u0000k\u001fl\u007fm\u009fn', 'stone', '.json')).toBe(
+      'abcdefghijklmn.json',
     );
+  });
+
+  it('drops bidi controls, so a name reads as what it is', () => {
+    expect(fileNameFor('invoice\u202Etxt.js', 'edda', '.md')).toBe('invoicetxt.js.md');
+    expect(fileNameFor('\u200e\u2066a\u2069\u200f', 'edda', '.md')).toBe('a.md');
+  });
+
+  it('drops leading dots, which would hide the file', () => {
+    expect(fileNameFor('.env', 'stone', '.json')).toBe('env.json');
+    expect(fileNameFor('../etc', 'stone', '.json')).toBe('etc.json');
+    expect(fileNameFor(' . .x', 'stone', '.json')).toBe('x.json');
+    // Only leading ones: a dot inside the name stays.
+    expect(fileNameFor('v1.2 notes', 'edda', '.md')).toBe('v1.2 notes.md');
   });
 
   it('trims what is left, and falls back when nothing is', () => {
     expect(fileNameFor('  realm  ', 'groot', '.yaml')).toBe('realm.yaml');
     expect(fileNameFor('', 'atlas', '.xml')).toBe('atlas.xml');
     expect(fileNameFor(' /\\: ', 'loki', '.js')).toBe('loki.js');
+    expect(fileNameFor('...', 'groot', '.yaml')).toBe('groot.yaml');
   });
 
   it('can name a stem with no extension', () => {

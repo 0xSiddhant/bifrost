@@ -252,7 +252,7 @@ describe('exportUnifiedDiff', () => {
       rightLabel: '../etc',
     });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.filename).toBe('original-to-..etc.patch');
+    if (result.ok) expect(result.filename).toBe('original-to-etc.patch');
   });
 });
 

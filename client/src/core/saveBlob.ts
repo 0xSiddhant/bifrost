@@ -37,12 +37,25 @@ export function saveText(text: string, name: string, mime: string): void {
 }
 
 /**
- * A document's title as a file name: path separators, characters Windows
- * refuses in a name, and control characters are dropped, and `fallback`
- * stands in when nothing is left. `extension` carries its dot (`.json`).
+ * What a file name may not carry: path separators, the characters Windows
+ * refuses, C0 and C1 controls with DEL, and the bidi controls that make a name
+ * read differently from what it is (`invoice\u202Etxt.js`).
+ */
+const UNSAFE_IN_NAME =
+  // eslint-disable-next-line no-control-regex
+  /[/\\:*?"<>|\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * A document's title as a file name: unsafe characters are dropped, and so
+ * are leading dots, which would hide the file; `fallback` stands in when
+ * nothing is left. `extension` carries its dot (`.json`), or is empty.
+ * Length needs no cap: a title is at most 80 characters, and an imported
+ * one is already some file's name.
  */
 export function fileNameFor(title: string, fallback: string, extension: string): string {
-  // eslint-disable-next-line no-control-regex
-  const safe = title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '').trim();
+  const safe = title
+    .replace(UNSAFE_IN_NAME, '')
+    .replace(/^[\s.]+/, '')
+    .trim();
   return `${safe || fallback}${extension}`;
 }
