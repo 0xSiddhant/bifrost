@@ -1,12 +1,14 @@
 /**
  * Identifier case conversion (PLAN-18).
  *
- * Everything runs through one word split, so the tool answers "what are the
- * words here?" once and every form is a join. That is what lets
+ * Everything runs through one word split (`splitWords` in `core/textCase`),
+ * so the tool answers "what are the words here?" once and every form is a join. That is what lets
  * `HTTPResponseCode` and `http_response_code` produce identical output — a
  * per-form regex would get the acronym right in some columns and wrong in
  * others.
  */
+
+import { camelCase, capitalize, splitWords } from '../../../core/textCase';
 
 export interface CaseForms {
   camel: string;
@@ -21,27 +23,7 @@ export interface CaseForms {
   upper: string;
 }
 
-/**
- * Split any of the usual conventions into words.
- *
- * The two boundary rules run in order and both are needed: the first cuts
- * `fooBar`, the second cuts the *tail* of a run of capitals (`HTTPResponse` →
- * `HTTP` + `Response`) rather than exploding it into single letters.
- *
- * Unicode-aware (`\p{L}`, not `A-Za-z`): with an ASCII class, `Crème` splits on
- * its own accent into `Cr` + `me`, so every form below would mangle a word the
- * user typed correctly.
- */
-export function splitWords(input: string): string[] {
-  return input
-    .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2')
-    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-}
-
 const lower = (word: string) => word.toLowerCase();
-const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 
 /**
  * A URL/filename slug: ASCII only, diacritics folded rather than dropped
@@ -64,7 +46,7 @@ export function convertCase(input: string): CaseForms {
   const words = splitWords(input);
   const empty = words.length === 0;
   return {
-    camel: empty ? '' : words.map((w, i) => (i === 0 ? lower(w) : capitalize(w))).join(''),
+    camel: camelCase(input),
     pascal: words.map(capitalize).join(''),
     snake: words.map(lower).join('_'),
     kebab: words.map(lower).join('-'),

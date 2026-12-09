@@ -1,0 +1,33 @@
+/**
+ * Words and camelCase: the word split behind the toolbox's case converter
+ * (PLAN-18), in core so code outside the toolbox can name things the same way.
+ */
+
+/**
+ * Split any of the usual conventions into words.
+ *
+ * The two boundary rules run in order and both are needed: the first cuts
+ * `fooBar`, the second cuts the *tail* of a run of capitals (`HTTPResponse` →
+ * `HTTP` + `Response`) rather than exploding it into single letters.
+ *
+ * Unicode-aware (`\p{L}`, not `A-Za-z`): with an ASCII class, `Crème` splits on
+ * its own accent into `Cr` + `me`, so every form would mangle a word the user
+ * typed correctly.
+ */
+export function splitWords(input: string): string[] {
+  return input
+    .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+export const capitalize = (word: string) =>
+  word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+
+/** `Runed Draupnir` → `runedDraupnir`; empty when `input` has no words. */
+export function camelCase(input: string): string {
+  return splitWords(input)
+    .map((word, index) => (index === 0 ? word.toLowerCase() : capitalize(word)))
+    .join('');
+}
