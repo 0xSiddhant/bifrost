@@ -363,8 +363,10 @@ test.describe('standalone features', () => {
     await expect(page.locator('.loki-output__body')).toContainText('from the hearth');
     await expect(page.locator('.loki-line--result')).toContainText('42');
 
+    // The script names nothing, so the download gets a relic title.
     const file = await downloaded(page, downloadButton(page));
-    expect(file).toEqual({ name: 'loki.js', text: 'console.log("from the hearth"); 6 * 7' });
+    expect(file.text).toBe('console.log("from the hearth"); 6 * 7');
+    expect(file.name).toMatch(/^\p{Lu}\p{Ll}+ \p{Lu}[\p{L} ]*\.js$/u);
   });
 
   test('the toolbox computes in place', routes('/diagon-alley'), async ({ page }) => {

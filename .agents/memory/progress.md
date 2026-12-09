@@ -62,7 +62,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 47 | Boilerplate: `.gitignore` and licence tool | drafted | #128 |
 | 99 | Future backlog | reference | |
 
-Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's as `loki.js` (#138).
+Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's named after the script (#138).
 
 ## Open owner checks
 

@@ -18,6 +18,7 @@ import {
   htmlUnescape,
   isSingleStringLiteral,
   minifyJs,
+  scriptName,
   stringifyJs,
   stripComments,
   unwrapIife,
@@ -30,7 +31,8 @@ import {
 import { formatBytes } from '../../core/format';
 import { putBrotliSeed } from '../../core/brotliSeed';
 import { putVariantTextSeed } from '../../core/variantSeed';
-import { saveText } from '../../core/saveBlob';
+import { relicTitle } from '../../core/relicNames';
+import { fileNameFor, saveText } from '../../core/saveBlob';
 import { usePanelFont } from '../../core/panelFont';
 import type { LokiConfig } from '../../core/loki';
 import { lokiSettings } from '../../core/settings';
@@ -47,7 +49,6 @@ import { OutputDrawer, emptyOutput, type OutputState } from './OutputDrawer';
 import './loki.css';
 
 const EDITOR_PLACEHOLDER = 'Paste, type, or transform JavaScript…';
-const DOWNLOAD_NAME = 'loki.js';
 const REGEX_PLACEHOLDER = 'Text to test the pattern against…';
 
 type Mode = 'transforms' | 'regex';
@@ -304,8 +305,16 @@ export function LokiPage() {
     hubNavigate(navigate, '/brotli');
   };
 
-  // Loki keeps no title and no library: the buffer goes out under one name.
-  const downloadCode = () => saveText(code, DOWNLOAD_NAME, 'text/javascript');
+  // Loki keeps no title, so the download is named after the script's first
+  // function, class or top-level variable. A script that names nothing gets a
+  // relic title, as a fresh document does in the other editors, kept for the
+  // visit.
+  const [unnamed] = useState(() => relicTitle());
+  const fileName = useMemo(
+    () => fileNameFor(scriptName(code) ?? unnamed, 'loki', '.js'),
+    [code, unnamed],
+  );
+  const downloadCode = () => saveText(code, fileName, 'text/javascript');
 
   const clearAll = () => {
     if (!empty && !window.confirm('Clear the buffer?')) return;
@@ -433,7 +442,7 @@ export function LokiPage() {
             disabled={empty || mode !== 'transforms'}
             title={
               mode === 'transforms'
-                ? `Download ${DOWNLOAD_NAME}`
+                ? `Download ${fileName}`
                 : 'Switch to Transforms to download the script'
             }
           >

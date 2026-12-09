@@ -41,9 +41,10 @@ test.describe('loki', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Parses cleanly' })).toBeVisible();
     await transform(page, 'Format', 'Beautify');
     await expect(editorText(page)).toContainText('return a + b;');
-    // What the transform made is what downloads.
+    // What the transform made is what downloads, named after its function.
+    await expect(download).toHaveAttribute('title', 'Download add.js');
     const [file] = await Promise.all([page.waitForEvent('download'), press(page, download)]);
-    expect(file.suggestedFilename()).toBe('loki.js');
+    expect(file.suggestedFilename()).toBe('add.js');
     expect((await downloadBytes(file)).toString('utf8')).toContain('return a + b;');
 
     // Regex mode edits test text, not the script: Download stays where it is,

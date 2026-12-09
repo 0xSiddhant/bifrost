@@ -28,3 +28,4 @@ export {
   type MinifyResult,
 } from './format';
 export { checkJsSyntax, wrapLastExpression, type JsSyntaxError } from './syntax';
+export { scriptName } from './name';
