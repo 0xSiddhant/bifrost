@@ -18,6 +18,10 @@ describe('fileNameFor', () => {
     expect(fileNameFor('', 'atlas', '.xml')).toBe('atlas.xml');
     expect(fileNameFor(' /\\: ', 'loki', '.js')).toBe('loki.js');
   });
+
+  it('can name a stem with no extension', () => {
+    expect(fileNameFor('prod config', 'original', '')).toBe('prod config');
+  });
 });
 
 /**
