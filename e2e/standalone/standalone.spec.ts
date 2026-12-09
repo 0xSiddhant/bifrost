@@ -292,7 +292,7 @@ test.describe('standalone features', () => {
 
       // Download, beside Save, needs no hub at all.
       const direct = await downloaded(page, downloadButton(page));
-      expect(direct.name).toBe('Standalone stone.json');
+      expect(direct.name).toBe('standaloneStone.json');
       expect(direct.text).toContain('midgard');
       expect(await stubCalls(page)).toHaveLength(0);
 
@@ -326,7 +326,7 @@ test.describe('standalone features', () => {
       await typeIntoEditor(page, content);
 
       const direct = await downloaded(page, downloadButton(page));
-      expect(direct.name).toBe(`Standalone ${kind}${ext}`);
+      expect(direct.name).toBe(`standalone${kind[0]?.toUpperCase()}${kind.slice(1)}${ext}`);
       expect(direct.text).toContain(kind === 'edda' ? 'Yggdrasil' : 'midgard');
 
       await page.getByRole('button', { name: 'Save to Pensieve' }).click();
@@ -363,10 +363,10 @@ test.describe('standalone features', () => {
     await expect(page.locator('.loki-output__body')).toContainText('from the hearth');
     await expect(page.locator('.loki-line--result')).toContainText('42');
 
-    // The script names nothing, so the download gets a relic title.
+    // The script names nothing, so the download gets a relic title, camelCase.
     const file = await downloaded(page, downloadButton(page));
     expect(file.text).toBe('console.log("from the hearth"); 6 * 7');
-    expect(file.name).toMatch(/^\p{Lu}\p{Ll}+ \p{Lu}[\p{L} ]*\.js$/u);
+    expect(file.name).toMatch(/^\p{Ll}+(?:\p{Lu}\p{Ll}+)+\.js$/u);
   });
 
   test('the toolbox computes in place', routes('/diagon-alley'), async ({ page }) => {

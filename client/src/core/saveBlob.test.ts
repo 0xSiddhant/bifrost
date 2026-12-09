@@ -3,38 +3,36 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fileNameFor, saveBlob, saveText } from './saveBlob';
 
 describe('fileNameFor', () => {
-  it('names the file after the title, with the extension', () => {
-    expect(fileNameFor('Völuspá notes', 'edda', '.md')).toBe('Völuspá notes.md');
+  it('names the file after the title in camelCase, with the extension', () => {
+    expect(fileNameFor('Runed Draupnir', 'stone', '.json')).toBe('runedDraupnir.json');
+    expect(fileNameFor('Völuspá notes', 'edda', '.md')).toBe('völuspáNotes.md');
+    expect(fileNameFor('Realm map (draft) v2', 'groot', '.yaml')).toBe('realmMapDraftV2.yaml');
+    expect(fileNameFor('ShoppingCart', 'loki', '.js')).toBe('shoppingCart.js');
   });
 
   it('drops path separators, reserved and control characters', () => {
-    expect(fileNameFor('a/b\\c:d*e?f"g<h>i|j\u0000k\u001fl\u007fm\u009fn', 'stone', '.json')).toBe(
-      'abcdefghijklmn.json',
-    );
+    expect(fileNameFor('Realm/Midgard: notes?', 'stone', '.json')).toBe('realmMidgardNotes.json');
+    expect(fileNameFor('a\u0000b\u001fc\u007fd\u009fe', 'stone', '.json')).toBe('aBCDE.json');
   });
 
   it('drops bidi controls, so a name reads as what it is', () => {
-    expect(fileNameFor('invoice\u202Etxt.js', 'edda', '.md')).toBe('invoicetxt.js.md');
+    expect(fileNameFor('invoice\u202Etxt.js', 'edda', '.md')).toBe('invoiceTxtJs.md');
     expect(fileNameFor('\u200e\u2066a\u2069\u200f', 'edda', '.md')).toBe('a.md');
   });
 
   it('drops leading dots, which would hide the file', () => {
     expect(fileNameFor('.env', 'stone', '.json')).toBe('env.json');
     expect(fileNameFor('../etc', 'stone', '.json')).toBe('etc.json');
-    expect(fileNameFor(' . .x', 'stone', '.json')).toBe('x.json');
-    // Only leading ones: a dot inside the name stays.
-    expect(fileNameFor('v1.2 notes', 'edda', '.md')).toBe('v1.2 notes.md');
   });
 
-  it('trims what is left, and falls back when nothing is', () => {
-    expect(fileNameFor('  realm  ', 'groot', '.yaml')).toBe('realm.yaml');
+  it('falls back when no words are left', () => {
     expect(fileNameFor('', 'atlas', '.xml')).toBe('atlas.xml');
     expect(fileNameFor(' /\\: ', 'loki', '.js')).toBe('loki.js');
     expect(fileNameFor('...', 'groot', '.yaml')).toBe('groot.yaml');
   });
 
   it('can name a stem with no extension', () => {
-    expect(fileNameFor('prod config', 'original', '')).toBe('prod config');
+    expect(fileNameFor('prod config', 'original', '')).toBe('prodConfig');
   });
 });
 

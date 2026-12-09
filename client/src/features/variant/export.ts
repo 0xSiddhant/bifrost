@@ -1,6 +1,6 @@
 import { createTwoFilesPatch } from 'diff';
 import { parseJsonValue } from '../../core/json';
-import { fileNameFor, withoutUnsafe } from '../../core/saveBlob';
+import { fileNameFor } from '../../core/saveBlob';
 import { diffJson, type DiffRecord } from '../../core/json/diff';
 import { applyJsonPatch, toJsonPatch } from '../../core/json/jsonPatch';
 import { toDiffOptions, type VariantJsonOptions } from './compare';
@@ -18,18 +18,27 @@ export type ExportResult =
   { ok: true; filename: string; content: string; mime: string } | { ok: false; reason: string };
 
 /**
- * Pane label → a token safe for a diff header path: the shared rule drops
- * path separators and control characters, tabs among them, which the header
- * format below relies on. A leading dot stays: `.gitignore` is the file the
- * patch must name.
+ * What a diff header path may not carry: path separators, the characters
+ * Windows refuses, C0 and C1 controls with DEL (tabs among them, which the
+ * header format below relies on), and the bidi controls that make a name read
+ * differently from what it is.
+ */
+const UNSAFE_IN_LABEL =
+  // eslint-disable-next-line no-control-regex
+  /[/\\:*?"<>|\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * Pane label → a token safe for a diff header path. It keeps the label's own
+ * spelling, a leading dot included: `.gitignore` is the file the patch must
+ * name.
  */
 function safeLabel(label: string, fallback: string): string {
-  return withoutUnsafe(label) || fallback;
+  return label.replace(UNSAFE_IN_LABEL, '').trim() || fallback;
 }
 
-/** The download's name: only here would a leading dot hide the file. */
+/** The download's name, in camelCase like every download: `beforeToAfter.patch`. */
 function exportName(leftName: string, rightName: string, extension: string): string {
-  return fileNameFor(`${leftName}-to-${rightName}`, 'variant', extension);
+  return fileNameFor(`${leftName} to ${rightName}`, 'variant', extension);
 }
 
 // ── JSON mode: RFC 6902 ─────────────────────────────────────────────────────

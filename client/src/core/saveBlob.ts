@@ -9,6 +9,8 @@
  * theme) — and one implementation under both.
  */
 
+import { camelCase } from './textCase';
+
 /**
  * How long an object URL outlives its click. WebKit (Safari, and every iPhone
  * and iPad browser) reads a blob URL for `<a download>` after the click has
@@ -37,27 +39,14 @@ export function saveText(text: string, name: string, mime: string): void {
 }
 
 /**
- * What a file name may not carry: path separators, the characters Windows
- * refuses, C0 and C1 controls with DEL, and the bidi controls that make a name
- * read differently from what it is (`invoice\u202Etxt.js`).
- */
-const UNSAFE_IN_NAME =
-  // eslint-disable-next-line no-control-regex
-  /[/\\:*?"<>|\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-
-/** `text` without the characters a file name may not carry, and trimmed. */
-export function withoutUnsafe(text: string): string {
-  return text.replace(UNSAFE_IN_NAME, '').trim();
-}
-
-/**
- * A document's title as a file name: unsafe characters are dropped, and so
- * are leading dots, which would hide the file; `fallback` stands in when
- * nothing is left. `extension` carries its dot (`.json`), or is empty.
- * Length needs no cap: a title is at most 80 characters, and an imported
- * one is already some file's name.
+ * A document's title as a file name, in camelCase: `Runed Draupnir` gives
+ * `runedDraupnir.json`. Only letters, marks and digits survive (the words
+ * `core/textCase` splits out), so path separators, reserved and control
+ * characters, bidi controls and leading dots go with the spaces, and
+ * `fallback` stands in when nothing is left. `extension` carries its dot
+ * (`.json`), or is empty. Length needs no cap: a title is at most 80
+ * characters, and an imported one is already some file's name.
  */
 export function fileNameFor(title: string, fallback: string, extension: string): string {
-  const safe = withoutUnsafe(title).replace(/^[\s.]+/, '');
-  return `${safe || fallback}${extension}`;
+  return `${camelCase(title) || fallback}${extension}`;
 }

@@ -42,7 +42,7 @@ describe('exportJsonPatch', () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.filename).toBe('prod-config-to-staging-config.patch.json');
+      expect(result.filename).toBe('prodConfigToStagingConfig.patch.json');
       expect(result.mime).toBe('application/json-patch+json');
     }
   });
@@ -239,7 +239,7 @@ describe('exportUnifiedDiff', () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.filename).toBe('before.txt-to-after.txt.patch');
+      expect(result.filename).toBe('beforeTxtToAfterTxt.patch');
       expect(result.mime).toBe('text/x-patch');
     }
   });
@@ -252,10 +252,10 @@ describe('exportUnifiedDiff', () => {
       rightLabel: '../etc',
     });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.filename).toBe('original-to-..etc.patch');
+    if (result.ok) expect(result.filename).toBe('originalToEtc.patch');
   });
 
-  it('keeps a dotfile\'s leading dot in the headers, not at the start of the file name', () => {
+  it('keeps a dotfile\'s leading dot in the headers, not in the file name', () => {
     const result = exportUnifiedDiff({
       leftText: 'a\n',
       rightText: 'b\n',
@@ -266,7 +266,7 @@ describe('exportUnifiedDiff', () => {
     if (result.ok) {
       expect(result.content.startsWith('diff --git a/.gitignore b/.gitignore\n')).toBe(true);
       expect(result.content).toContain('--- a/.gitignore\n+++ b/.gitignore\n');
-      expect(result.filename).toBe('gitignore-to-.gitignore.patch');
+      expect(result.filename).toBe('gitignoreToGitignore.patch');
     }
   });
 });

@@ -1,8 +1,9 @@
 /**
  * Identifier case conversion (PLAN-18).
  *
- * Everything runs through one word split (`splitWords` in `core/textCase`),
- * so the tool answers "what are the words here?" once and every form is a join. That is what lets
+ * Everything runs through one word split (`splitWords` in `core/textCase`,
+ * which every download's file name uses too), so the tool answers "what are the
+ * words here?" once and every form is a join. That is what lets
  * `HTTPResponseCode` and `http_response_code` produce identical output — a
  * per-form regex would get the acronym right in some columns and wrong in
  * others.

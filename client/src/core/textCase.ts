@@ -1,6 +1,7 @@
 /**
- * Words and camelCase: the word split behind the toolbox's case converter
- * (PLAN-18), in core so code outside the toolbox can name things the same way.
+ * Words and camelCase, shared by the toolbox's case converter (PLAN-18) and
+ * every download's file name (`fileNameFor`), so a title pasted into the Case
+ * tool gives the same camelCase its download is named with.
  */
 
 /**

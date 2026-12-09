@@ -111,7 +111,8 @@ test.describe('runestone jsonl', () => {
         page.waitForEvent('download'),
         page.getByRole('button', { name: 'Download', exact: true }).click(),
       ]);
-      expect(file.suggestedFilename()).toBe(`${title}.jsonl`);
+      // camelCase, while the Pensieve row below keeps the title as typed.
+      expect(file.suggestedFilename()).toBe(`e2EJsonl${stamp[0]?.toUpperCase()}${stamp.slice(1)}.jsonl`);
       expect((await downloadBytes(file)).toString('utf8')).toBe(saved);
 
       // A browser navigation shows it: no browser renders application/jsonl.
