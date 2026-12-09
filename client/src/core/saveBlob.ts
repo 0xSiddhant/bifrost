@@ -45,6 +45,11 @@ const UNSAFE_IN_NAME =
   // eslint-disable-next-line no-control-regex
   /[/\\:*?"<>|\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
+/** `text` without the characters a file name may not carry, and trimmed. */
+export function withoutUnsafe(text: string): string {
+  return text.replace(UNSAFE_IN_NAME, '').trim();
+}
+
 /**
  * A document's title as a file name: unsafe characters are dropped, and so
  * are leading dots, which would hide the file; `fallback` stands in when
@@ -53,9 +58,6 @@ const UNSAFE_IN_NAME =
  * one is already some file's name.
  */
 export function fileNameFor(title: string, fallback: string, extension: string): string {
-  const safe = title
-    .replace(UNSAFE_IN_NAME, '')
-    .replace(/^[\s.]+/, '')
-    .trim();
+  const safe = withoutUnsafe(title).replace(/^[\s.]+/, '');
   return `${safe || fallback}${extension}`;
 }

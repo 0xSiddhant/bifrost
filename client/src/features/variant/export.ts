@@ -1,6 +1,6 @@
 import { createTwoFilesPatch } from 'diff';
 import { parseJsonValue } from '../../core/json';
-import { fileNameFor } from '../../core/saveBlob';
+import { fileNameFor, withoutUnsafe } from '../../core/saveBlob';
 import { diffJson, type DiffRecord } from '../../core/json/diff';
 import { applyJsonPatch, toJsonPatch } from '../../core/json/jsonPatch';
 import { toDiffOptions, type VariantJsonOptions } from './compare';
@@ -18,12 +18,18 @@ export type ExportResult =
   { ok: true; filename: string; content: string; mime: string } | { ok: false; reason: string };
 
 /**
- * Pane label → a token safe for a filename and for a diff header path: the
- * shared file-name rule, which drops path separators and control characters.
- * Tabs are among them, and the header format below relies on that.
+ * Pane label → a token safe for a diff header path: the shared rule drops
+ * path separators and control characters, tabs among them, which the header
+ * format below relies on. A leading dot stays: `.gitignore` is the file the
+ * patch must name.
  */
 function safeLabel(label: string, fallback: string): string {
-  return fileNameFor(label, fallback, '');
+  return withoutUnsafe(label) || fallback;
+}
+
+/** The download's name: only here would a leading dot hide the file. */
+function exportName(leftName: string, rightName: string, extension: string): string {
+  return fileNameFor(`${leftName}-to-${rightName}`, 'variant', extension);
 }
 
 // ── JSON mode: RFC 6902 ─────────────────────────────────────────────────────
@@ -90,7 +96,7 @@ export function exportJsonPatch(input: JsonPatchExportInput): ExportResult {
   const rightName = safeLabel(input.rightLabel, 'modified');
   return {
     ok: true,
-    filename: `${leftName}-to-${rightName}.patch.json`,
+    filename: exportName(leftName, rightName, '.patch.json'),
     content: `${JSON.stringify(ops, null, 2)}\n`,
     mime: 'application/json-patch+json',
   };
@@ -160,7 +166,7 @@ export function exportUnifiedDiff(input: UnifiedDiffExportInput): ExportResult {
   const rightName = safeLabel(input.rightLabel, 'modified');
   return {
     ok: true,
-    filename: `${leftName}-to-${rightName}.patch`,
+    filename: exportName(leftName, rightName, '.patch'),
     content: buildUnifiedDiff(input.leftText, input.rightText, leftName, rightName),
     mime: 'text/x-patch',
   };
