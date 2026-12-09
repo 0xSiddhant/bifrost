@@ -64,6 +64,11 @@ describe('scriptName', () => {
     expect(scriptName('const { a, b } = obj;')).toBeNull();
   });
 
+  it('copes with a regex still being typed', () => {
+    expect(scriptName('/')).toBeNull();
+    expect(scriptName('const pattern = /')).toBe('pattern');
+  });
+
   it('reads only the head of a very long script', () => {
     const filler = `/*${'x'.repeat(70 * 1024)}*/\n`;
     expect(scriptName(`${filler}function late() {}`)).toBeNull();
