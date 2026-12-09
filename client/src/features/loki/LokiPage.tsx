@@ -424,17 +424,21 @@ export function LokiPage() {
           <p>Beautify, minify, and reshape JavaScript — or test a pattern in Regex mode.</p>
         </div>
         <div className="rune-head-actions">
-          {/* The buffer is the transforms' script; Regex mode edits test text. */}
-          {mode === 'transforms' && (
-            <Button
-              variant="ghost"
-              onClick={downloadCode}
-              disabled={empty}
-              title={`Download ${DOWNLOAD_NAME}`}
-            >
-              Download
-            </Button>
-          )}
+          {/* The download is the transforms' script, so Regex mode, which edits
+              test text, disables it. It stays put: the toggle beside it must not
+              move under the finger that switches modes. */}
+          <Button
+            variant="ghost"
+            onClick={downloadCode}
+            disabled={empty || mode !== 'transforms'}
+            title={
+              mode === 'transforms'
+                ? `Download ${DOWNLOAD_NAME}`
+                : 'Switch to Transforms to download the script'
+            }
+          >
+            Download
+          </Button>
           <div className="loki-modetoggle" role="group" aria-label="Loki mode">
             <button
               type="button"
