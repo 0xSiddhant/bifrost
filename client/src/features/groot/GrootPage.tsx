@@ -30,7 +30,7 @@ import { putRunestoneSeed } from '../../core/runestoneSeed';
 import { putVariantTextSeed } from '../../core/variantSeed';
 import { ApiError, HubUnavailableError, isHubClosed } from '../../core/api';
 import { usePanelFont } from '../../core/panelFont';
-import { saveText } from '../../core/saveBlob';
+import { fileNameFor, saveText } from '../../core/saveBlob';
 import { Button } from '../../core/ui/Button';
 import { Card } from '../../core/ui/Card';
 import { PanelFontControl, UndoRedoControl } from '../../core/ui/PanelControls';
@@ -68,13 +68,6 @@ function lineColAt(text: string, offset: number): { line: number; col: number } 
     }
   }
   return { line, col: offset - lineStart + 1 };
-}
-
-/** Title → export filename: strip path separators and other unsafe characters. */
-function exportFilename(title: string): string {
-  // eslint-disable-next-line no-control-regex
-  const safe = title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '').trim();
-  return `${safe || 'groot'}.yaml`;
 }
 
 /** "deploy-values-abc123" → "Deploy Values" (drops an id-shaped tail). */
@@ -416,7 +409,8 @@ export function GrootPage() {
     await importText(file.name, await file.text(), file.size);
   };
 
-  const exportDocument = () => saveText(text, exportFilename(title), 'application/yaml');
+  const exportDocument = () =>
+    saveText(text, fileNameFor(title, 'groot', '.yaml'), 'application/yaml');
 
   // Another tab's draft, or the pre-update one, taken into this tab (once).
   const restoreDraft = async () => {

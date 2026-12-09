@@ -1,6 +1,24 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { saveBlob, saveText } from './saveBlob';
+import { fileNameFor, saveBlob, saveText } from './saveBlob';
+
+describe('fileNameFor', () => {
+  it('names the file after the title, with the extension', () => {
+    expect(fileNameFor('Völuspá notes', 'edda', '.md')).toBe('Völuspá notes.md');
+  });
+
+  it('drops path separators, reserved and control characters', () => {
+    expect(fileNameFor('../a/b\\c:d*e?f"g<h>i|j\u0000k\u001fl', 'stone', '.json')).toBe(
+      '..abcdefghijkl.json',
+    );
+  });
+
+  it('trims what is left, and falls back when nothing is', () => {
+    expect(fileNameFor('  realm  ', 'groot', '.yaml')).toBe('realm.yaml');
+    expect(fileNameFor('', 'atlas', '.xml')).toBe('atlas.xml');
+    expect(fileNameFor(' /\\: ', 'loki', '.js')).toBe('loki.js');
+  });
+});
 
 /**
  * jsdom has no object URLs and does not download, so both are stood in for:

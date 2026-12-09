@@ -31,7 +31,11 @@ const wire = vi.hoisted(() => ({
 vi.mock('../../core/runestone', () => wire);
 
 const files = vi.hoisted(() => ({ saveText: vi.fn(), saveBlob: vi.fn() }));
-vi.mock('../../core/saveBlob', () => files);
+// Only the saving is stood in for: the file name is the real helper's.
+vi.mock('../../core/saveBlob', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../core/saveBlob')>()),
+  ...files,
+}));
 
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn(() => Promise.resolve(true)) }));
 vi.mock('../../core/copy', () => clipboard);

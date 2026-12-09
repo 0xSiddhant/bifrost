@@ -45,7 +45,7 @@ import { takeRunestoneSeed } from '../../core/runestoneSeed';
 import { putBrotliSeed } from '../../core/brotliSeed';
 import { ApiError, HubUnavailableError, isHubClosed } from '../../core/api';
 import { usePanelFont } from '../../core/panelFont';
-import { saveText } from '../../core/saveBlob';
+import { fileNameFor, saveText } from '../../core/saveBlob';
 import { Button } from '../../core/ui/Button';
 import { Card } from '../../core/ui/Card';
 import { PanelFontControl, UndoRedoControl } from '../../core/ui/PanelControls';
@@ -116,13 +116,6 @@ function lineColAt(text: string, offset: number): { line: number; col: number } 
     }
   }
   return { line, col: offset - lineStart + 1 };
-}
-
-/** Title → export filename: strip path separators and other unsafe characters. */
-function exportFilename(title: string, format: JsonFormat): string {
-  // eslint-disable-next-line no-control-regex
-  const safe = title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '').trim();
-  return `${safe || 'runestone'}${FORMAT_FILE[format].extension}`;
 }
 
 /** "gleaming-gungnir-abc123" → "Gleaming Gungnir" (drops an id-shaped tail). */
@@ -729,7 +722,11 @@ export function RunestonePage() {
   };
 
   const exportDocument = () =>
-    saveText(text, exportFilename(title, format), FORMAT_FILE[format].mimeType);
+    saveText(
+      text,
+      fileNameFor(title, 'runestone', FORMAT_FILE[format].extension),
+      FORMAT_FILE[format].mimeType,
+    );
 
   // Another tab's draft, or the pre-update one, taken into this tab (once).
   // On a saved document it is a working copy like this tab's own: checked

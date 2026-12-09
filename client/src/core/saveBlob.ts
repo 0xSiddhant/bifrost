@@ -28,3 +28,14 @@ export function saveBlob(blob: Blob, name: string): void {
 export function saveText(text: string, name: string, mime: string): void {
   saveBlob(new Blob([text], { type: mime }), name);
 }
+
+/**
+ * A document's title as a file name: path separators, characters Windows
+ * refuses in a name, and control characters are dropped, and `fallback`
+ * stands in when nothing is left. `extension` carries its dot (`.json`).
+ */
+export function fileNameFor(title: string, fallback: string, extension: string): string {
+  // eslint-disable-next-line no-control-regex
+  const safe = title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '').trim();
+  return `${safe || fallback}${extension}`;
+}
