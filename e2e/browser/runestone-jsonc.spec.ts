@@ -32,7 +32,7 @@ const RECOMMENTED = [
 
 test.describe('runestone jsonc', () => {
   test(
-    'import → save → reload → raw → pensieve filter → variant → export',
+    'import → save → reload → raw → pensieve filter → variant → download',
     routes('/runestone', '/runestone/:slug', '/pensieve', '/variant'),
     async ({ page, server }) => {
       const stamp = Date.now().toString(36);
@@ -73,10 +73,10 @@ test.describe('runestone jsonc', () => {
       expect(raw.headers()['access-control-allow-origin']).toBe('*');
       expect(await raw.text()).toBe(SETTINGS);
 
-      // Export keeps the extension, the media type and the comments.
+      // Download keeps the extension, the media type and the comments.
       const [file] = await Promise.all([
         page.waitForEvent('download'),
-        page.getByRole('button', { name: 'Export', exact: true }).click(),
+        page.getByRole('button', { name: 'Download', exact: true }).click(),
       ]);
       expect(file.suggestedFilename()).toBe(`${title}.jsonc`);
       expect((await downloadBytes(file)).toString('utf8')).toBe(SETTINGS);

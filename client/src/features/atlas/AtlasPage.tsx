@@ -262,10 +262,10 @@ export function AtlasPage() {
     } catch (error) {
       if (isHubClosed(error)) {
         // The sheet already explains; on the standalone site its "Download
-        // instead" is this editor's own export, the local answer to "save".
+        // instead" is this editor's own Download, the local answer to "save".
         showBridgeClosed({
           reason: error instanceof HubUnavailableError ? 'standalone' : 'unreachable',
-          download: exportDocument,
+          download: downloadDocument,
         });
         return;
       }
@@ -388,8 +388,8 @@ export function AtlasPage() {
     await importText(file.name, await file.text(), file.size);
   };
 
-  const exportDocument = () =>
-    saveText(text, fileNameFor(title, 'atlas', '.xml'), 'application/xml');
+  const fileName = fileNameFor(title, 'atlas', '.xml');
+  const downloadDocument = () => saveText(text, fileName, 'application/xml');
 
   // Another tab's draft, or the pre-update one, taken into this tab (once).
   const restoreDraft = async () => {
@@ -542,6 +542,14 @@ export function AtlasPage() {
           <Button onClick={() => void save()} disabled={!canSave}>
             {saving ? 'Charting…' : docId === null ? 'Save to Pensieve' : dirty ? 'Save' : 'Saved'}
           </Button>
+          <Button
+            variant="ghost"
+            onClick={downloadDocument}
+            disabled={empty}
+            title={`Download ${fileName}`}
+          >
+            Download
+          </Button>
           <Button variant="ghost" onClick={() => hubNavigate(navigate, '/pensieve?type=atlas')}>
             Pensieve
           </Button>
@@ -629,9 +637,6 @@ export function AtlasPage() {
             <div className="rune-toolbar__group">
               <Button size="sm" variant="ghost" onClick={() => fileInputRef.current?.click()}>
                 Import
-              </Button>
-              <Button size="sm" variant="ghost" disabled={empty} onClick={exportDocument}>
-                Export
               </Button>
               <Button
                 size="sm"

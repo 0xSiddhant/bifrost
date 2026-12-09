@@ -30,6 +30,7 @@ import {
 import { formatBytes } from '../../core/format';
 import { putBrotliSeed } from '../../core/brotliSeed';
 import { putVariantTextSeed } from '../../core/variantSeed';
+import { saveText } from '../../core/saveBlob';
 import { usePanelFont } from '../../core/panelFont';
 import type { LokiConfig } from '../../core/loki';
 import { lokiSettings } from '../../core/settings';
@@ -46,6 +47,7 @@ import { OutputDrawer, emptyOutput, type OutputState } from './OutputDrawer';
 import './loki.css';
 
 const EDITOR_PLACEHOLDER = 'Paste, type, or transform JavaScript…';
+const DOWNLOAD_NAME = 'loki.js';
 const REGEX_PLACEHOLDER = 'Text to test the pattern against…';
 
 type Mode = 'transforms' | 'regex';
@@ -302,6 +304,9 @@ export function LokiPage() {
     hubNavigate(navigate, '/brotli');
   };
 
+  // Loki keeps no title and no library: the buffer goes out under one name.
+  const downloadCode = () => saveText(code, DOWNLOAD_NAME, 'text/javascript');
+
   const clearAll = () => {
     if (!empty && !window.confirm('Clear the buffer?')) return;
     editorRef.current?.applyEdit(() => ({ doc: '', from: 0, to: 0 }));
@@ -418,21 +423,34 @@ export function LokiPage() {
           </h2>
           <p>Beautify, minify, and reshape JavaScript — or test a pattern in Regex mode.</p>
         </div>
-        <div className="loki-modetoggle" role="group" aria-label="Loki mode">
-          <button
-            type="button"
-            className={`loki-modetoggle__btn${mode === 'transforms' ? ' is-active' : ''}`}
-            onClick={() => setMode('transforms')}
-          >
-            Transforms
-          </button>
-          <button
-            type="button"
-            className={`loki-modetoggle__btn${mode === 'regex' ? ' is-active' : ''}`}
-            onClick={() => setMode('regex')}
-          >
-            Regex
-          </button>
+        <div className="rune-head-actions">
+          {/* The buffer is the transforms' script; Regex mode edits test text. */}
+          {mode === 'transforms' && (
+            <Button
+              variant="ghost"
+              onClick={downloadCode}
+              disabled={empty}
+              title={`Download ${DOWNLOAD_NAME}`}
+            >
+              Download
+            </Button>
+          )}
+          <div className="loki-modetoggle" role="group" aria-label="Loki mode">
+            <button
+              type="button"
+              className={`loki-modetoggle__btn${mode === 'transforms' ? ' is-active' : ''}`}
+              onClick={() => setMode('transforms')}
+            >
+              Transforms
+            </button>
+            <button
+              type="button"
+              className={`loki-modetoggle__btn${mode === 'regex' ? ' is-active' : ''}`}
+              onClick={() => setMode('regex')}
+            >
+              Regex
+            </button>
+          </div>
         </div>
       </div>
 

@@ -399,10 +399,10 @@ export function RunestonePage() {
     } catch (error) {
       if (isHubClosed(error)) {
         // The sheet already explains; on the standalone site its "Download
-        // instead" is this editor's own export, the local answer to "save".
+        // instead" is this editor's own Download, the local answer to "save".
         showBridgeClosed({
           reason: error instanceof HubUnavailableError ? 'standalone' : 'unreachable',
-          download: exportDocument,
+          download: downloadDocument,
         });
         return;
       }
@@ -721,12 +721,8 @@ export function RunestonePage() {
     await importFile(file);
   };
 
-  const exportDocument = () =>
-    saveText(
-      text,
-      fileNameFor(title, 'runestone', FORMAT_FILE[format].extension),
-      FORMAT_FILE[format].mimeType,
-    );
+  const fileName = fileNameFor(title, 'runestone', FORMAT_FILE[format].extension);
+  const downloadDocument = () => saveText(text, fileName, FORMAT_FILE[format].mimeType);
 
   // Another tab's draft, or the pre-update one, taken into this tab (once).
   // On a saved document it is a working copy like this tab's own: checked
@@ -836,7 +832,7 @@ export function RunestonePage() {
               onChange={(event) => setTitle(event.target.value)}
             />
           </h2>
-          <p>Validate, explore, and shape JSON, JSONC or JSONL. The title names your export.</p>
+          <p>Validate, explore, and shape JSON, JSONC or JSONL. The title names your download.</p>
         </div>
         <div className="rune-head-actions">
           <Button
@@ -849,6 +845,14 @@ export function RunestonePage() {
           </Button>
           <Button onClick={() => void save()} disabled={!canSave}>
             {saving ? 'Carving…' : docId === null ? 'Save to Pensieve' : dirty ? 'Save' : 'Saved'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={downloadDocument}
+            disabled={empty}
+            title={`Download ${fileName}`}
+          >
+            Download
           </Button>
           <Button variant="ghost" onClick={() => hubNavigate(navigate, '/pensieve?type=runestone')}>
             Pensieve
@@ -1024,9 +1028,6 @@ export function RunestonePage() {
             <div className="rune-toolbar__group">
               <Button size="sm" variant="ghost" onClick={() => fileInputRef.current?.click()}>
                 Import
-              </Button>
-              <Button size="sm" variant="ghost" disabled={empty} onClick={exportDocument}>
-                Export
               </Button>
               <Button
                 size="sm"

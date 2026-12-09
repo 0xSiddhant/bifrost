@@ -308,10 +308,10 @@ export function EddaPage() {
     } catch (error) {
       if (isHubClosed(error)) {
         // The sheet already explains; on the standalone site its "Download
-        // instead" is this editor's own export, the local answer to "save".
+        // instead" is this editor's own Download, the local answer to "save".
         showBridgeClosed({
           reason: error instanceof HubUnavailableError ? 'standalone' : 'unreachable',
-          download: () => saveText(text, fileNameFor(title, 'edda', '.md'), 'text/markdown'),
+          download: downloadDocument,
         });
         return;
       }
@@ -375,6 +375,9 @@ export function EddaPage() {
     putBrotliSeed({ text, sourceLabel: 'Edda' });
     hubNavigate(navigate, '/brotli');
   };
+
+  const fileName = fileNameFor(title, 'edda', '.md');
+  const downloadDocument = () => saveText(text, fileName, 'text/markdown');
 
   const copyDocument = async () => {
     if (await copyText(text)) ok('Markdown copied');
@@ -543,7 +546,7 @@ export function EddaPage() {
               onChange={(event) => setTitle(event.target.value)}
             />
           </h2>
-          <p>Write Markdown with a live preview. The title names your export.</p>
+          <p>Write Markdown with a live preview. The title names your download.</p>
         </div>
         <div className="rune-head-actions">
           <Button variant="ghost" onClick={startNew} disabled={saving} title="Start a new edda">
@@ -551,6 +554,14 @@ export function EddaPage() {
           </Button>
           <Button onClick={() => void save()} disabled={!canSave}>
             {saving ? 'Saving…' : docId === null ? 'Save to Pensieve' : dirty ? 'Save' : 'Saved'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={downloadDocument}
+            disabled={blank}
+            title={`Download ${fileName}`}
+          >
+            Download
           </Button>
           <Button variant="ghost" onClick={() => hubNavigate(navigate, '/pensieve?type=edda')}>
             Pensieve
@@ -604,13 +615,6 @@ export function EddaPage() {
               </Button>
               <Button size="sm" variant="ghost" onClick={() => fileInputRef.current?.click()}>
                 Import
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => saveText(text, fileNameFor(title, 'edda', '.md'), 'text/markdown')}
-              >
-                .md
               </Button>
               <Button
                 size="sm"

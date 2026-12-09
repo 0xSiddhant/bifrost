@@ -14,7 +14,7 @@ import type { Page } from '@playwright/test';
 /**
  * Journey 5 — Runestone, Edda, Groot and Atlas, each: create, edit, save,
  * reload by slug, rename (the old slug then lands on the new one), the raw
- * `API` link and "Copy curl" on the Pensieve, export, delete, and the size-cap
+ * `API` link and "Copy curl" on the Pensieve, download, delete, and the size-cap
  * message. Then each kind's own speciality.
  */
 
@@ -28,8 +28,6 @@ interface Kind {
   marker: string;
   mime: string;
   ext: string;
-  /** The export control's accessible name. */
-  exportButton: string;
   /** Written out literally so routes.spec.ts can read them as text. */
   editorRoutes: { tag: string[] };
 }
@@ -44,7 +42,6 @@ const KINDS: Kind[] = [
     marker: 'midgard',
     mime: 'application/json',
     ext: '.json',
-    exportButton: 'Export',
   },
   {
     kind: 'edda',
@@ -55,7 +52,6 @@ const KINDS: Kind[] = [
     marker: 'Yggdrasil',
     mime: 'text/markdown',
     ext: '.md',
-    exportButton: '.md',
   },
   {
     kind: 'groot',
@@ -66,7 +62,6 @@ const KINDS: Kind[] = [
     marker: 'gjallarbru',
     mime: 'application/yaml',
     ext: '.yaml',
-    exportButton: 'Export',
   },
   {
     kind: 'atlas',
@@ -77,7 +72,6 @@ const KINDS: Kind[] = [
     marker: 'midgard',
     mime: 'application/xml',
     ext: '.xml',
-    exportButton: 'Export',
   },
 ];
 
@@ -125,7 +119,7 @@ async function showEditor(page: Page, kind: Kind): Promise<void> {
 for (const kind of KINDS) {
   test.describe(kind.label, () => {
     test(
-      'create → save → reload by slug → rename → stale slug → export',
+      'create → save → reload by slug → rename → stale slug → download',
       kind.editorRoutes,
       async ({ page }) => {
         const stamp = Date.now().toString(36);
@@ -159,7 +153,7 @@ for (const kind of KINDS) {
         await showEditor(page, kind);
         const [file] = await Promise.all([
           page.waitForEvent('download'),
-          page.getByRole('button', { name: kind.exportButton, exact: true }).click(),
+          page.getByRole('button', { name: 'Download', exact: true }).click(),
         ]);
         expect(file.suggestedFilename()).toMatch(new RegExp(`\\${kind.ext}$`));
         expect((await downloadBytes(file)).toString('utf8')).toContain(kind.marker);

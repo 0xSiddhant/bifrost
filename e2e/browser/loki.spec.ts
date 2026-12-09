@@ -1,10 +1,14 @@
 import { test, expect } from '../support/fixtures.js';
 import { Api } from '../support/api.js';
+import { downloadBytes } from '../support/files.js';
 import { routes } from '../support/journey.js';
 import { editorText, isMobile, press, typeIntoEditor, waitForLive } from '../support/ui.js';
 import type { Page } from '@playwright/test';
 
-/** Journey 8 — Loki: a transform, the regex tester, and a Calcifer run under the admin policy. */
+/**
+ * Journey 8 — Loki: a transform and its download, the regex tester, and a
+ * Calcifer run under the admin policy.
+ */
 
 /** Desktop shows the transforms in a rail; a phone opens a group's actions as a sheet. */
 async function transform(page: Page, group: string, action: string): Promise<void> {
@@ -31,10 +35,16 @@ async function transform(page: Page, group: string, action: string): Promise<voi
 test.describe('loki', () => {
   test('beautify and minify reshape the buffer', routes('/loki'), async ({ page }) => {
     await page.goto('/loki');
+    const download = page.getByRole('button', { name: 'Download', exact: true });
+    await expect(download).toBeDisabled();
     await typeIntoEditor(page, 'function add(a,b){return a+b}');
     await expect(page.getByRole('status').filter({ hasText: 'Parses cleanly' })).toBeVisible();
     await transform(page, 'Format', 'Beautify');
     await expect(editorText(page)).toContainText('return a + b;');
+    // What the transform made is what downloads.
+    const [file] = await Promise.all([page.waitForEvent('download'), press(page, download)]);
+    expect(file.suggestedFilename()).toBe('loki.js');
+    expect((await downloadBytes(file)).toString('utf8')).toContain('return a + b;');
     await transform(page, 'Format', 'Minify');
     await expect(page.locator('.loki-status__minify')).toContainText('smaller');
   });
@@ -49,6 +59,8 @@ test.describe('loki', () => {
     await page.getByLabel('Flags').fill('g');
     await typeIntoEditor(page, 'odin@asgard and thor@midgard');
     await expect(page.locator('.loki-regex__count')).toHaveText('2 matches');
+    // The download is the transforms' script; regex test text is not one.
+    await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeHidden();
     const rows = page.locator('.loki-regex__table tbody tr');
     await expect(rows.nth(0)).toContainText('odin@asgard');
     await expect(rows.nth(1)).toContainText('2: midgard');

@@ -30,7 +30,7 @@ const RECORDS = [
 
 test.describe('runestone jsonl', () => {
   test(
-    'import → line errors → navigator → fix → save → reload → raw → export → pensieve',
+    'import → line errors → navigator → fix → save → reload → raw → download → pensieve',
     routes('/runestone', '/runestone/:slug', '/pensieve'),
     async ({ page, server }) => {
       const stamp = Date.now().toString(36);
@@ -109,7 +109,7 @@ test.describe('runestone jsonl', () => {
 
       const [file] = await Promise.all([
         page.waitForEvent('download'),
-        page.getByRole('button', { name: 'Export', exact: true }).click(),
+        page.getByRole('button', { name: 'Download', exact: true }).click(),
       ]);
       expect(file.suggestedFilename()).toBe(`${title}.jsonl`);
       expect((await downloadBytes(file)).toString('utf8')).toBe(saved);

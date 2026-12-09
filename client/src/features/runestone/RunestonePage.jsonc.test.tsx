@@ -4,7 +4,7 @@
  * changes how the buffer is read and never the buffer, and the format carried
  * through drafts, hand-offs, saves, imports and exports.
  *
- * The buffer is read back through Export (saveText is mocked), which hands over
+ * The buffer is read back through Download (saveText is mocked), which hands over
  * exactly what the editor holds — no reading CodeMirror's DOM.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -110,7 +110,7 @@ describe('RunestonePage — JSON and JSONC', () => {
   /** What the editor holds, and the name and type it exports under. */
   const exported = async (): Promise<{ text: string; name: string; mime: string }> => {
     files.saveText.mockClear();
-    await click(button('Export'));
+    await click(button('Download'));
     const [text, name, mime] = files.saveText.mock.calls[0] as [string, string, string];
     return { text, name, mime };
   };
@@ -125,7 +125,7 @@ describe('RunestonePage — JSON and JSONC', () => {
     await act(async () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    // file.text() resolves on a later task; Export waits for the debounce.
+    // file.text() resolves on a later task; Download waits for the debounce.
     await settle();
   };
 

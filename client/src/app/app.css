@@ -840,11 +840,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex: none;
-  /* New + Save + Pensieve is wider than a 375px head: wrap rather than push the
-     row off the edge. */
+  /* New + Save + Download + Pensieve is wider than a phone's head: the row may
+     shrink to the head's width, so its buttons wrap rather than run off the
+     edge (`flex: none` held it as wide as every button in one line). */
+  flex: 0 1 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .rune-404 {

@@ -6,7 +6,7 @@
  * not at all; and the format rides along through drafts, seeds, saves,
  * imports and exports.
  *
- * The buffer is read back through Export (saveText is mocked), which hands over
+ * The buffer is read back through Download (saveText is mocked), which hands over
  * exactly what the editor holds — no reading CodeMirror's DOM.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -119,7 +119,7 @@ describe('RunestonePage — JSONL', () => {
 
   const exported = async (): Promise<{ text: string; name: string; mime: string }> => {
     files.saveText.mockClear();
-    await click(button('Export'));
+    await click(button('Download'));
     const [text, name, mime] = files.saveText.mock.calls[0] as [string, string, string];
     return { text, name, mime };
   };
@@ -516,7 +516,7 @@ describe('RunestonePage — JSONL', () => {
     expect(toast()).toContain('bad.jsonl was not imported: it is not valid UTF-8');
     await importFile('old-mac.jsonl', '1\r2\r');
     expect(toast()).toContain('old-mac.jsonl was not imported: line 1 has a lone carriage return');
-    expect(button('Export').disabled).toBe(true);
+    expect(button('Download').disabled).toBe(true);
   });
 
   it('imports a .jsonl file with a byte-order mark, and reports it', async () => {
