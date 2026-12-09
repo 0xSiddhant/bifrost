@@ -12,13 +12,15 @@
  *
  * Unicode-aware (`\p{L}`, not `A-Za-z`): with an ASCII class, `Crème` splits on
  * its own accent into `Cr` + `me`, so every form would mangle a word the user
- * typed correctly.
+ * typed correctly. Combining marks (`\p{M}`) belong to their word for the same
+ * reason: a Devanagari vowel sign, or a decomposed accent, is part of the letter
+ * before it.
  */
 export function splitWords(input: string): string[] {
   return input
     .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2')
     .replace(/(\p{Lu}+)(\p{Lu}\p{Ll})/gu, '$1 $2')
-    .split(/[^\p{L}\p{N}]+/u)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
 }
 

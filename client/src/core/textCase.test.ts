@@ -52,6 +52,11 @@ describe('camelCase', () => {
     expect(camelCase('ShoppingCart')).toBe('shoppingCart');
   });
 
+  it('keeps combining marks with their letter', () => {
+    expect(camelCase('नमस्ते दुनिया')).toBe('नमस्तेदुनिया');
+    expect(camelCase('Cre\u0300me bru\u0302le\u0301e')).toBe('cre\u0300meBru\u0302le\u0301e');
+  });
+
   it('is empty when there are no words', () => {
     expect(camelCase('')).toBe('');
     expect(camelCase(' -- / . ')).toBe('');
