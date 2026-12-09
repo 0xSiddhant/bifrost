@@ -32,7 +32,7 @@ const RECOMMENTED = [
 
 test.describe('runestone jsonc', () => {
   test(
-    'import → save → reload → raw → pensieve filter → variant → export',
+    'import → save → reload → raw → pensieve filter → variant → download',
     routes('/runestone', '/runestone/:slug', '/pensieve', '/variant'),
     async ({ page, server }) => {
       const stamp = Date.now().toString(36);
@@ -73,12 +73,15 @@ test.describe('runestone jsonc', () => {
       expect(raw.headers()['access-control-allow-origin']).toBe('*');
       expect(await raw.text()).toBe(SETTINGS);
 
-      // Export keeps the extension, the media type and the comments.
+      // The Pensieve keeps the title as typed; only the download is camelCase
+      // (`E2E` splits after its digit, as the Case tool splits it).
+      await expect(page.getByLabel('Document title')).toHaveValue(title);
+      // Download keeps the extension, the media type and the comments.
       const [file] = await Promise.all([
         page.waitForEvent('download'),
-        page.getByRole('button', { name: 'Export', exact: true }).click(),
+        page.getByRole('button', { name: 'Download', exact: true }).click(),
       ]);
-      expect(file.suggestedFilename()).toBe(`${title}.jsonc`);
+      expect(file.suggestedFilename()).toBe(`e2EJsonc${stamp[0]?.toUpperCase()}${stamp.slice(1)}.jsonc`);
       expect((await downloadBytes(file)).toString('utf8')).toBe(SETTINGS);
 
       // Opened in the browser, as the Pensieve's API link does, the raw URL

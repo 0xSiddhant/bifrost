@@ -30,7 +30,7 @@ import { putRunestoneSeed } from '../../core/runestoneSeed';
 import { putVariantTextSeed } from '../../core/variantSeed';
 import { ApiError, HubUnavailableError, isHubClosed } from '../../core/api';
 import { usePanelFont } from '../../core/panelFont';
-import { saveText } from '../../core/saveBlob';
+import { fileNameFor, saveText } from '../../core/saveBlob';
 import { Button } from '../../core/ui/Button';
 import { Card } from '../../core/ui/Card';
 import { PanelFontControl, UndoRedoControl } from '../../core/ui/PanelControls';
@@ -68,13 +68,6 @@ function lineColAt(text: string, offset: number): { line: number; col: number } 
     }
   }
   return { line, col: offset - lineStart + 1 };
-}
-
-/** Title → export filename: strip path separators and other unsafe characters. */
-function exportFilename(title: string): string {
-  // eslint-disable-next-line no-control-regex
-  const safe = title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '').trim();
-  return `${safe || 'groot'}.yaml`;
 }
 
 /** "deploy-values-abc123" → "Deploy Values" (drops an id-shaped tail). */
@@ -273,10 +266,10 @@ export function GrootPage() {
     } catch (error) {
       if (isHubClosed(error)) {
         // The sheet already explains; on the standalone site its "Download
-        // instead" is this editor's own export, the local answer to "save".
+        // instead" is this editor's own Download, the local answer to "save".
         showBridgeClosed({
           reason: error instanceof HubUnavailableError ? 'standalone' : 'unreachable',
-          download: exportDocument,
+          download: downloadDocument,
         });
         return;
       }
@@ -416,7 +409,8 @@ export function GrootPage() {
     await importText(file.name, await file.text(), file.size);
   };
 
-  const exportDocument = () => saveText(text, exportFilename(title), 'application/yaml');
+  const fileName = fileNameFor(title, 'groot', '.yaml');
+  const downloadDocument = () => saveText(text, fileName, 'application/yaml');
 
   // Another tab's draft, or the pre-update one, taken into this tab (once).
   const restoreDraft = async () => {
@@ -524,6 +518,14 @@ export function GrootPage() {
           </Button>
           <Button onClick={() => void save()} disabled={!canSave}>
             {saving ? 'Growing…' : docId === null ? 'Save to Pensieve' : dirty ? 'Save' : 'Saved'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={downloadDocument}
+            disabled={blank}
+            title={`Download ${fileName}`}
+          >
+            Download
           </Button>
           <Button variant="ghost" onClick={() => hubNavigate(navigate, '/pensieve?type=groot')}>
             Pensieve
@@ -660,9 +662,6 @@ export function GrootPage() {
             <div className="rune-toolbar__group">
               <Button size="sm" variant="ghost" onClick={() => fileInputRef.current?.click()}>
                 Import
-              </Button>
-              <Button size="sm" variant="ghost" disabled={empty} onClick={exportDocument}>
-                Export
               </Button>
               <Button
                 size="sm"

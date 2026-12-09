@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { downloadBytes } from '../support/files.js';
 import { fromRepoRoot } from '../support/paths.js';
 import { routes } from '../support/journey.js';
@@ -18,6 +18,17 @@ const SHEET_TITLE = 'The Bifröst is closed';
 
 function sheet(page: Page) {
   return page.getByRole('alertdialog', { name: SHEET_TITLE });
+}
+
+/** Clicks `button` and reads back the file the page hands over. */
+async function downloaded(page: Page, button: Locator): Promise<{ name: string; text: string }> {
+  const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  return { name: file.suggestedFilename(), text: (await downloadBytes(file)).toString('utf8') };
+}
+
+/** The Download beside Save to Pensieve, on every editor. */
+function downloadButton(page: Page) {
+  return page.getByRole('button', { name: 'Download', exact: true });
 }
 
 /** Every page the standalone site ships, cold-loaded by the stub-counter check. */
@@ -278,16 +289,22 @@ test.describe('standalone features', () => {
       await page.goto('/runestone');
       await page.getByLabel('Document title').fill('Standalone stone');
       await typeIntoEditor(page, '{"realm":"midgard","bridges":[1,2,3]}');
+
+      // Download, beside Save, needs no hub at all.
+      const direct = await downloaded(page, downloadButton(page));
+      expect(direct.name).toBe('standaloneStone.json');
+      expect(direct.text).toContain('midgard');
+      expect(await stubCalls(page)).toHaveLength(0);
+
       await page.getByRole('button', { name: 'Save to Pensieve' }).click();
       await expect(sheet(page)).toBeVisible();
       expect(await stubCalls(page)).toHaveLength(1);
 
-      const [file] = await Promise.all([
-        page.waitForEvent('download'),
-        sheet(page).getByRole('button', { name: 'Download instead' }).click(),
-      ]);
-      expect(file.suggestedFilename()).toMatch(/\.json$/);
-      expect((await downloadBytes(file)).toString('utf8')).toContain('midgard');
+      const instead = await downloaded(
+        page,
+        sheet(page).getByRole('button', { name: 'Download instead' }),
+      );
+      expect(instead).toEqual(direct);
       await expect(sheet(page)).toBeHidden();
     },
   );
@@ -303,19 +320,21 @@ test.describe('standalone features', () => {
       routes('/atlas'),
     ],
   ] as const) {
-    test(`${kind}: edit, then Download instead of saving`, tags, async ({ page }) => {
+    test(`${kind}: edit, then Download, or Download instead of saving`, tags, async ({ page }) => {
       await page.goto(`/${kind}`);
       await page.getByLabel('Document title').fill(`Standalone ${kind}`);
       await typeIntoEditor(page, content);
+
+      const direct = await downloaded(page, downloadButton(page));
+      expect(direct.name).toBe(`standalone${kind[0]?.toUpperCase()}${kind.slice(1)}${ext}`);
+      expect(direct.text).toContain(kind === 'edda' ? 'Yggdrasil' : 'midgard');
+
       await page.getByRole('button', { name: 'Save to Pensieve' }).click();
-      const [file] = await Promise.all([
-        page.waitForEvent('download'),
-        sheet(page).getByRole('button', { name: 'Download instead' }).click(),
-      ]);
-      expect(file.suggestedFilename()).toMatch(new RegExp(`\\${ext}$`));
-      expect((await downloadBytes(file)).toString('utf8')).toContain(
-        kind === 'edda' ? 'Yggdrasil' : 'midgard',
+      const instead = await downloaded(
+        page,
+        sheet(page).getByRole('button', { name: 'Download instead' }),
       );
+      expect(instead).toEqual(direct);
     });
   }
 
@@ -343,6 +362,11 @@ test.describe('standalone features', () => {
     await page.getByRole('button', { name: 'Run' }).click();
     await expect(page.locator('.loki-output__body')).toContainText('from the hearth');
     await expect(page.locator('.loki-line--result')).toContainText('42');
+
+    // The script names nothing, so the download gets a relic title, camelCase.
+    const file = await downloaded(page, downloadButton(page));
+    expect(file.text).toBe('console.log("from the hearth"); 6 * 7');
+    expect(file.name).toMatch(/^\p{Ll}+(?:\p{Lu}\p{Ll}+)+\.js$/u);
   });
 
   test('the toolbox computes in place', routes('/diagon-alley'), async ({ page }) => {

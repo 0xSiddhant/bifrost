@@ -9,8 +9,8 @@ Bifrost has two client builds (PLAN-35):
 
 | Works in the standalone site | Needs the hub |
 |---|---|
-| Runestone, Edda, Groot, Atlas (edit, format, export, "Download instead" of saving) | Saving to the Pensieve, the Pensieve itself, shared document links |
-| Variant, Loki (transforms, regex, the sandboxed runner in your own browser) | Brotli (compression runs on the server) |
+| Runestone, Edda, Groot, Atlas (edit, format, Download beside Save, or "Download instead" of saving) | Saving to the Pensieve, the Pensieve itself, shared document links |
+| Variant, Loki (transforms and Download as `.js`, regex, the sandboxed runner in your own browser) | Brotli (compression runs on the server) |
 | Saga (present a dropped `.md` or `.pdf`) | Send, Receive, Hermes, Accio, Nimbus, Portkey, Wardens |
 | Every Diagon Alley toolbox tool | The Join Bifrost QR |
 | Themes, and Heimdall with this browser's own settings | Heimdall's household settings, stats and history |

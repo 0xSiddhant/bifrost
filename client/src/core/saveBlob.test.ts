@@ -1,6 +1,40 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { saveBlob, saveText } from './saveBlob';
+import { fileNameFor, saveBlob, saveText } from './saveBlob';
+
+describe('fileNameFor', () => {
+  it('names the file after the title in camelCase, with the extension', () => {
+    expect(fileNameFor('Runed Draupnir', 'stone', '.json')).toBe('runedDraupnir.json');
+    expect(fileNameFor('Völuspá notes', 'edda', '.md')).toBe('völuspáNotes.md');
+    expect(fileNameFor('Realm map (draft) v2', 'groot', '.yaml')).toBe('realmMapDraftV2.yaml');
+    expect(fileNameFor('ShoppingCart', 'loki', '.js')).toBe('shoppingCart.js');
+  });
+
+  it('drops path separators, reserved and control characters', () => {
+    expect(fileNameFor('Realm/Midgard: notes?', 'stone', '.json')).toBe('realmMidgardNotes.json');
+    expect(fileNameFor('a\u0000b\u001fc\u007fd\u009fe', 'stone', '.json')).toBe('aBCDE.json');
+  });
+
+  it('drops bidi controls, so a name reads as what it is', () => {
+    expect(fileNameFor('invoice\u202Etxt.js', 'edda', '.md')).toBe('invoiceTxtJs.md');
+    expect(fileNameFor('\u200e\u2066a\u2069\u200f', 'edda', '.md')).toBe('a.md');
+  });
+
+  it('drops leading dots, which would hide the file', () => {
+    expect(fileNameFor('.env', 'stone', '.json')).toBe('env.json');
+    expect(fileNameFor('../etc', 'stone', '.json')).toBe('etc.json');
+  });
+
+  it('falls back when no words are left', () => {
+    expect(fileNameFor('', 'atlas', '.xml')).toBe('atlas.xml');
+    expect(fileNameFor(' /\\: ', 'loki', '.js')).toBe('loki.js');
+    expect(fileNameFor('...', 'groot', '.yaml')).toBe('groot.yaml');
+  });
+
+  it('can name a stem with no extension', () => {
+    expect(fileNameFor('prod config', 'original', '')).toBe('prodConfig');
+  });
+});
 
 /**
  * jsdom has no object URLs and does not download, so both are stood in for:
@@ -30,17 +64,23 @@ describe('saveBlob / saveText', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
   it('clicks a download link that is in the document, then cleans up', () => {
+    vi.useFakeTimers();
     const blob = new Blob([new Uint8Array([1, 2, 3])]);
     saveBlob(blob, 'out.bin');
 
     expect(created).toEqual([blob]);
     expect(clicks).toEqual([{ href: 'blob:test/1', download: 'out.bin', inDocument: true }]);
-    // Nothing left behind: the link is gone and the URL is released.
+    // The link goes at once; the URL outlives the click, because WebKit
+    // reads it after the click returns, and is released 40 s later.
     expect(document.querySelectorAll('a')).toHaveLength(0);
+    vi.advanceTimersByTime(39_999);
+    expect(revoked).toEqual([]);
+    vi.advanceTimersByTime(1);
     expect(revoked).toEqual(['blob:test/1']);
   });
 
