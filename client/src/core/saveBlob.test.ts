@@ -52,17 +52,23 @@ describe('saveBlob / saveText', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
   it('clicks a download link that is in the document, then cleans up', () => {
+    vi.useFakeTimers();
     const blob = new Blob([new Uint8Array([1, 2, 3])]);
     saveBlob(blob, 'out.bin');
 
     expect(created).toEqual([blob]);
     expect(clicks).toEqual([{ href: 'blob:test/1', download: 'out.bin', inDocument: true }]);
-    // Nothing left behind: the link is gone and the URL is released.
+    // The link goes at once; the URL outlives the click, because WebKit
+    // reads it after the click returns, and is released 40 s later.
     expect(document.querySelectorAll('a')).toHaveLength(0);
+    vi.advanceTimersByTime(39_999);
+    expect(revoked).toEqual([]);
+    vi.advanceTimersByTime(1);
     expect(revoked).toEqual(['blob:test/1']);
   });
 

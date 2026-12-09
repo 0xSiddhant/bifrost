@@ -75,6 +75,7 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - The public site's Lighthouse numbers once deployed, noting Bot Fight Mode's state (PLAN-40, PLAN-41).
 - Yule: a device that saved a Sky Relics choice before Yule shows Yule's relics; the hub's Heimdall default theme does not pin Halloween.
 - PLAN-43: Chrome's and Safari's own Duplicate tab keep separate drafts; ⌘⇧T within 10 minutes brings the draft back; Safari on iPhone unloading a background tab restores it without an offer; a device with a pre-update draft is offered it once.
+- #138: on an iPhone and iPad, each editor's Download saves its file on the standalone site (the object URL now outlives the click by 40 s for WebKit), and the editor heads wrap cleanly.
 - PLAN-44: on an iPhone and iPad, a `.jsonl` picked from Files opens as JSONL (Safari may give it no type), the Record Navigator fits and its line entry brings up the number pad; `./bifrost test e2e webkit` before the release.
 
 ## Journey
