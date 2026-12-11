@@ -6,6 +6,7 @@ import {
   ImportRefusal,
   loadGistEntry,
   resolveGithubUrl,
+  type GistEntry,
   type ImportOutcome,
   type ImportRules,
 } from '../github/import';
@@ -30,7 +31,10 @@ export interface ImportFromUrlProps {
   open: boolean;
   onClose: () => void;
   rules: ImportRules;
-  /** The editor's own import path: cap, title, format, toast. Called once, then the dialog closes. */
+  /**
+   * The editor's own import path: cap, title, format, toast. Called once, then
+   * the dialog closes; if it throws, the dialog stays open and says so.
+   */
   onImport: (file: File) => void | Promise<void>;
   /** Prefill from `?from=`; the dialog requests nothing until Load is pressed. */
   initialUrl?: string;
@@ -46,6 +50,9 @@ export const PRIVACY_LINE =
   "Fetched straight from GitHub by your browser. Bifrost's server is not involved; GitHub sees your IP address and which file you asked for.";
 
 type Pick = Extract<ImportOutcome, { kind: 'pick' }>;
+
+/** A Gist entry with neither its text nor a fetchable address is listed, off. */
+const importable = (entry: GistEntry) => entry.text !== null || entry.rawUrl !== null;
 
 interface Failure {
   message: string;
@@ -95,6 +102,8 @@ export function ImportFromUrl({
   useEffect(() => {
     if (!open) return;
     setUrl(initialUrl ?? '');
+    // A Load cut short by a close never reached its own reset.
+    setBusy(false);
     setFailure(null);
     setPick(null);
     setSelected(null);
@@ -133,9 +142,23 @@ export function ImportFromUrl({
 
   const parses = parseGithubUrl(url).ok;
 
-  /** The editor takes the file; the dialog's work is done. */
-  const finish = async (file: File) => {
-    await onImport(file);
+  /**
+   * The editor takes the file; the dialog's work is done. If the editor itself
+   * throws, GitHub did its part: the dialog stays open and says so.
+   */
+  const finish = async (file: File, signal: AbortSignal) => {
+    try {
+      await onImport(file);
+    } catch (error) {
+      log.error(
+        `github import: the editor could not open the file (${error instanceof Error ? error.name : typeof error})`,
+        { module: 'github' },
+      );
+      if (!signal.aborted) {
+        setFailure({ message: "The editor couldn't open that file.", href: null });
+      }
+      return;
+    }
     onClose();
   };
 
@@ -190,12 +213,15 @@ export function ImportFromUrl({
       if (signal.aborted) return;
       if (outcome.rate) setRate(outcome.rate);
       if (outcome.kind === 'file') {
-        await finish(outcome.file);
+        await finish(outcome.file, signal);
         return;
       }
       setPick(outcome);
-      const first = outcome.entries.find((entry) => entry.text !== null || entry.rawUrl !== null);
-      setSelected(outcome.preselect ?? first?.name ?? null);
+      // The linked file if it can be imported here, else the first that can.
+      const hinted = outcome.entries.find(
+        (entry) => entry.name === outcome.preselect && importable(entry),
+      );
+      setSelected((hinted ?? outcome.entries.find(importable))?.name ?? null);
     });
 
   const importChosen = () =>
@@ -204,7 +230,7 @@ export function ImportFromUrl({
       if (!pick || !entry) return;
       const file = await loadGistEntry(entry, rules, fetchImpl, signal, pick.gistUrl);
       if (signal.aborted) return;
-      await finish(file);
+      await finish(file, signal);
     });
 
   const submit = (event: FormEvent) => {
@@ -265,30 +291,27 @@ export function ImportFromUrl({
           <fieldset className="ifu__gist">
             <legend className="ifu__legend">Choose a file from this Gist</legend>
             {pick.entries.map((entry) => {
-              const importable = entry.text !== null || entry.rawUrl !== null;
+              const on = importable(entry);
               return (
-                <label
-                  key={entry.name}
-                  className={`ifu__entry${importable ? '' : ' ifu__entry--off'}`}
-                >
+                <label key={entry.name} className={`ifu__entry${on ? '' : ' ifu__entry--off'}`}>
                   <input
                     type="radio"
                     name="ifu-gist-file"
                     value={entry.name}
                     checked={selected === entry.name}
-                    disabled={!importable}
+                    disabled={!on}
                     onChange={() => setSelected(entry.name)}
                   />
                   <span className="ifu__entry-name mono">{entry.name}</span>
                   <span className="caption">
                     {formatBytes(entry.sizeBytes)}
                     {entry.language ? ` · ${entry.language}` : ''}
-                    {importable ? '' : ' · too large to import here'}
+                    {on ? '' : ' · too large to import here'}
                   </span>
                 </label>
               );
             })}
-            {pick.entries.some((entry) => entry.text === null && entry.rawUrl === null) && (
+            {pick.entries.some((entry) => !importable(entry)) && (
               <a className="caption ifu__link" href={pick.gistUrl} target="_blank" rel="noreferrer">
                 Open the Gist on GitHub
               </a>

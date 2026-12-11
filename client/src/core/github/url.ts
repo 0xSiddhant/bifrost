@@ -36,7 +36,10 @@ export interface Split {
 
 /** How many leading segments may be tried as the ref (`release/1.90/x` is three). */
 export const MAX_REF_SEGMENTS = 3;
-/** Longer than any real link; refused before anything else is read. */
+/**
+ * Longer than any real link; refused before anything else is read. A fixed
+ * guard on what the visitor pastes, not a deployment setting, so not in `.env`.
+ */
 const MAX_LINK_LENGTH = 2000;
 
 const NAME = /^[A-Za-z0-9._-]+$/;
@@ -77,10 +80,12 @@ export function parseGithubUrl(input: string): ParseResult {
   }
   if (url.username || url.password || url.port) return refuse(URL_MESSAGES.notGithub);
 
-  // The path exactly as written: after the authority, before `?` or `#`.
-  const afterScheme = absolute.replace(/^https?:\/\//i, '');
-  const slash = afterScheme.indexOf('/');
-  const rawPath = slash === -1 ? '' : afterScheme.slice(slash).replace(/[?#].*$/, '');
+  // The path exactly as written: after the authority, before `?` or `#`. The
+  // query and fragment go first, so a `/` inside them (`github.com#/o/r/…`)
+  // can never be read as the path.
+  const beforeQuery = absolute.replace(/^https?:\/\//i, '').replace(/[?#].*$/, '');
+  const slash = beforeQuery.indexOf('/');
+  const rawPath = slash === -1 ? '' : beforeQuery.slice(slash);
   const segments = pathSegments(rawPath);
   if (segments === null) return refuse(URL_MESSAGES.unsafe);
 

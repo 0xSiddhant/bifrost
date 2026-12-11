@@ -46,7 +46,7 @@ describe('githubRequest: the request it sends', () => {
     expect(init.mode).toBe('cors');
     expect(init.credentials).toBe('omit');
     expect(init.referrerPolicy).toBe('no-referrer');
-    // The default cache mode, so ETag revalidation works.
+    // The default cache mode: the browser may revalidate; nothing counts on it.
     expect(init.cache).toBeUndefined();
     expect(init.body).toBeUndefined();
     // No Authorization, no X-GitHub-Api-Version, no Content-Type: no preflight.
@@ -238,6 +238,19 @@ describe('githubRequest: stopping', () => {
     expect(cancelled).toBe(true);
     // Five chunks pass 4 KB; the stream is not drained any further.
     expect(pulled).toBeLessThan(8);
+  });
+
+  it('keeps the budget on an over-cap answer, since the request was spent', async () => {
+    const fetchImpl = reply('x'.repeat(10), {
+      headers: {
+        'x-ratelimit-limit': '60',
+        'x-ratelimit-remaining': '41',
+        'x-ratelimit-reset': '1797016936',
+      },
+    });
+    const error = await failure(githubRequest({ path: '/x', maxBytes: 4 }, fetchImpl));
+    expect(error.kind).toBe('too-large');
+    expect(error.rate).toEqual({ limit: 60, remaining: 41, resetAt: new Date(1797016936000) });
   });
 
   it('keeps a body exactly at the cap', async () => {

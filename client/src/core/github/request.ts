@@ -10,8 +10,9 @@ import { formatBytes } from '../format';
  * Every request is `credentials: 'omit'` (no cookie GitHub may hold), sends no
  * referrer, and adds no header that would make the browser preflight a `GET`
  * (`Accept` is CORS-safelisted; `Authorization` or `X-GitHub-Api-Version`
- * would not be). It keeps the browser's default cache mode, so GitHub's `ETag`
- * lets a repeated request be revalidated instead of spending the budget again.
+ * would not be). It keeps the browser's default cache mode; GitHub's `ETag`
+ * may let a repeat be revalidated, but the PLAN-45 spike saw an anonymous
+ * `304` still spend one of the 60, so nothing here counts on caching.
  *
  * Anonymous calls share 60 requests an hour per IP address: a household, or an
  * office behind one NAT, shares one budget. Each `GithubError` therefore
@@ -201,7 +202,7 @@ async function send(
     }
     let bytes: Uint8Array<ArrayBuffer>;
     try {
-      bytes = await readCapped(response, options.maxBytes ?? null, () => controller.abort());
+      bytes = await readCapped(response, options.maxBytes ?? null, rate, () => controller.abort());
     } catch (error) {
       throw failed(error, rate);
     }
@@ -241,10 +242,12 @@ function statusError(response: Response, rate: RateInfo): GithubError {
 async function readCapped(
   response: Response,
   maxBytes: number | null,
+  rate: RateInfo | null,
   abort: () => void,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  // The request was spent all the same: the budget line must say so.
   const tooLarge = (cap: number) =>
-    new GithubError('too-large', GITHUB_MESSAGES.tooLarge(cap), response.status, null);
+    new GithubError('too-large', GITHUB_MESSAGES.tooLarge(cap), response.status, rate);
   if (!response.body) {
     const whole = new Uint8Array(await response.arrayBuffer());
     if (maxBytes !== null && whole.byteLength > maxBytes) throw tooLarge(maxBytes);

@@ -156,6 +156,10 @@ describe('parseGithubUrl: refusals', () => {
     ['github.com/o/r/issues/1', URL_MESSAGES.noFile],
     ['github.com/o/r/blob/main', URL_MESSAGES.noFile],
     ['github.com/o/r/tree', URL_MESSAGES.noFile],
+    // A `/` in the fragment or the query is never the path.
+    ['https://github.com#/o/r/blob/main/a.json', URL_MESSAGES.noFile],
+    ['github.com?next=/o/r/blob/main/a.json', URL_MESSAGES.noFile],
+    ['raw.githubusercontent.com#/o/r/main/a.json', URL_MESSAGES.malformed],
     ['raw.githubusercontent.com/o/r/main', URL_MESSAGES.malformed],
     ['gist.github.com/u/not-hex', URL_MESSAGES.malformed],
     [`gist.github.com/u/${GIST}/revisions`, URL_MESSAGES.malformed],

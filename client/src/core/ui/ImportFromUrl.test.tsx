@@ -235,6 +235,50 @@ describe('ImportFromUrl', () => {
     expect(onImport).toHaveBeenCalledTimes(1);
   });
 
+  it('opens ready again after a close cut a Load short', async () => {
+    // GitHub never answers; only the close's abort ends the request.
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError')),
+          );
+        }),
+    );
+    await render({ fetchImpl });
+    await type('github.com/acme/secret-plans/blob/main/config/app.json');
+    await click(button('Load'));
+    expect(button('Loading…').disabled).toBe(true);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await flush();
+    expect(dialog()).toBeNull();
+    await click(button('From URL'));
+    await type('github.com/acme/secret-plans/blob/main/config/app.json');
+    expect(button('Load').disabled).toBe(false);
+    expect(alertText()).toBeNull();
+    expect(logged.log.warn).not.toHaveBeenCalled();
+    expect(logged.log.error).not.toHaveBeenCalled();
+  });
+
+  it("stays open and does not blame GitHub when the editor can't open the file", async () => {
+    const fetchImpl = github({ [FILE_URL]: { body: '{}' } });
+    onImport.mockRejectedValueOnce(new TypeError('boom'));
+    await render({ fetchImpl });
+    await type('github.com/acme/secret-plans/blob/main/config/app.json');
+    await click(button('Load'));
+    expect(onImport).toHaveBeenCalledTimes(1);
+    expect(dialog()).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(alertText()).toBe("The editor couldn't open that file.");
+    expect(button('Load').disabled).toBe(false);
+    expect(logged.log.error).toHaveBeenCalledTimes(1);
+    const [line] = logged.log.error.mock.calls[0] as [string];
+    expect(line).toBe('github import: the editor could not open the file (TypeError)');
+    expect(line).not.toMatch(/acme|secret|app\.json/);
+  });
+
   const failures: Array<[string, Reply | (() => Promise<Response>), RegExp, string]> = [
     [
       'not found',
@@ -419,6 +463,26 @@ describe('ImportFromUrl', () => {
       expect(file.name).toBe('big.json');
       expect(await file.text()).toBe('{"big":true}');
       expect(dialog()).toBeNull();
+    });
+
+    it('does not preselect a linked file too large to import, but the first that can be', async () => {
+      const fetchImpl = github({
+        [GIST_API]: gistReply([
+          gistFile('a.json', '{"a":1}'),
+          gistFile('huge.json', null, {
+            truncated: true,
+            size: 1_500_000,
+            raw_url: 'https://example.com/x',
+          }),
+        ]),
+      });
+      await render({ fetchImpl });
+      await type(`gist.github.com/u/${GIST}#file-huge-json`);
+      await click(button('Load'));
+      const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+      expect(radios.find((radio) => radio.checked)?.value).toBe('a.json');
+      expect(radios[1]?.disabled).toBe(true);
+      expect(button('Import file').disabled).toBe(false);
     });
 
     it('with none the editor opens, it says what the Gist holds', async () => {

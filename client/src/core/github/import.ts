@@ -104,7 +104,12 @@ export function importRulesFor(
 const RAW = 'application/vnd.github.raw+json';
 /** The default JSON (README, Gist). Safelisted like any Accept value: no preflight. */
 const JSON_ACCEPT = 'application/vnd.github+json';
-/** README and Gist answers are JSON with the text inside; bounded so a hostile one cannot fill memory. */
+/**
+ * README and Gist answers are JSON with the text inside; bounded so a hostile
+ * one cannot fill memory. Not in `.env`: it guards the visitor's browser, the
+ * standalone build has no server to read it from, and the file itself is
+ * still held to the editor's own cap (`ImportRules.maxBytes`).
+ */
 const METADATA_CAP = 8 * 1024 * 1024;
 /** A README's name when it has no extension; any other must be one the editor opens. */
 const BARE_README = /^readme$/i;
@@ -343,6 +348,9 @@ function isGistRawUrl(value: string): boolean {
  * Try each reading of an ambiguous ref + path, shortest ref first, and stop at
  * the first answer that is not a 404. Anything else (a rate limit, a network
  * failure) stops the walk at once: a later reading would meet the same thing.
+ * GitHub's plain "Not Found" (the ref resolved, the path did not) does not
+ * stop it: a tag `release` and a branch `release/1.90` can both exist, and
+ * the file may be on the longer one. A typo therefore costs every reading.
  */
 async function walk<T>(
   rest: readonly string[],
