@@ -54,7 +54,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
     path: '/runestone',
     title: 'JSON editor, formatter and validator — Runestone | Bifrost',
     description:
-      'Validate, format, minify and explore JSON with code and tree views, folding and find. Large numbers keep their precision, and nothing leaves your browser.',
+      'Validate, format, minify and explore JSON with code and tree views, folding and find. Large numbers keep their precision, and your document never leaves your browser.',
     heading: 'Runestone — JSON editor, formatter and validator',
   },
   {
