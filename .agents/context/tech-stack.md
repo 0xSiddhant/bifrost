@@ -23,6 +23,7 @@ Chosen tools and why. Do not swap one without a line in `memory/decisions.md`. V
 | YAML | `yaml` v2 (client only) | Keeps comments (`js-yaml` drops them); multi-document; source offsets |
 | XML | the browser's `DOMParser`; no plist library | One parser, comment- and byte-preserving edits |
 | Markdown | marked + highlight.js + DOMPurify; Mermaid lazy | One pure renderer for every surface |
+| GitHub import | GitHub's public REST API from the browser (`fetch`, anonymous), no dependency | Works on the hub and the standalone site alike; no hub-side fetcher to secure; the 60-an-hour limit falls on each visitor's network |
 | Unified diff | `diff` (jsdiff) | Real `.patch` files with hunks and headers |
 | Zip streaming | `archiver` | Streams a folder zip into the response, no buffer |
 | Brotli | Node's built-in `zlib`, server side | Browsers' `CompressionStream` has no Brotli |

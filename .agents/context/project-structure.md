@@ -32,6 +32,7 @@ bifrost/
 │       ├── app/               # shell, router, nav, season.ts, cross-feature pages (Midgard, hubs, Pensieve)
 │       ├── core/              # shared client kernel: api/sse, ui/, theme/, json/ yaml/ xml/ markdown/,
 │       │                      #   library/, drafts/, settings/, notify/, decor/, guide/, *Seed.ts hand-offs
+│       │                      #   github/ (the browser's GitHub client, links, From URL rules)
 │       ├── features/<feature>/ # one folder per page or tool; never imports another feature
 │       ├── seasons/<name>/    # plug-in seasonal decorations; only app/season.ts imports one
 │       └── assets/            # fonts, relic drawings, themes/*.json
