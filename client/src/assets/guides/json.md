@@ -43,7 +43,7 @@ Everything else is still JSON's rule. **JSON5 is not JSONC**: unquoted keys, sin
 
 ### JSON or JSONC in Runestone
 
-- **Every document has a format**, set by the **JSON / JSONC** switch at the start of the toolbar. New documents are JSON; a `.jsonc` file you import or drop opens as JSONC, even when its contents happen to be strict JSON.
+- **Every document has a format**, set by the **JSON / JSONC** switch at the start of the toolbar. New documents are JSON; a `.jsonc` file you import, drop or open from a GitHub link opens as JSONC, even when its contents happen to be strict JSON, and so does a `.json` file that is only valid as JSONC (a `tsconfig.json` with comments), with a note that says so.
 - **The switch changes how the text is read, never the text.** Switch a commented document to JSON and the comments stay, marked as errors, and it cannot be saved until you switch back or remove them. The status line says when the text would be valid as JSONC.
 - **Saving keeps the format.** It comes back with the document, in the Pensieve (a **JSONC** badge, and a format filter under the JSON chip) and on its raw URL, served as `application/jsonc` instead of `application/json` (a browser that opens the link gets the same text as `text/plain`, so it shows it instead of downloading it).
 - **Format and Minify keep every comment.** Minify keeps a line break after a `//` comment, so it cannot swallow the next value.
@@ -75,6 +75,14 @@ JSON Lines (`.jsonl`) is a log or data-export format: **one JSON value per line*
 - **Unescape and Copy as JS are off in JSONL** — each works on one document, and JSONL has one per line. Pressing either says so.
 - **Saving keeps the format**: a **JSONL** badge and filter in the Pensieve, and the raw URL serves the text as `application/jsonl` (a name Bifrost uses; it is not an officially registered type), or as `text/plain` to a browser that opens the link.
 - **Folding** has nothing to fold, since every record is one line.
+
+## Import from a GitHub link
+
+**From URL**, beside Import, opens a public file from GitHub: paste a file's link (`github.com/<owner>/<repo>/blob/<branch>/<path>`, or its `raw.githubusercontent.com` address) or a Gist's link, and it opens exactly as a file you picked would, with the same size limit. A `.json` file with comments or trailing commas, such as a `tsconfig.json`, opens as JSONC, and Runestone says so.
+
+- **Your browser asks GitHub directly**, and only when you press **Load**; Bifrost's server is not involved. It is the one thing in this editor that contacts another site. GitHub sees your IP address and which file you asked for, never your document.
+- **GitHub allows 60 of these requests an hour per network**, shared by every device on it, and the dialog shows what is left. A branch whose name has a `/` in it can take up to three. A private repository cannot be read: GitHub answers as if the file were not there.
+- **Copy link** makes a `/runestone?from=<link>` address that opens the dialog with the link filled in, for a README badge or a message. Nothing is fetched until whoever opens it presses Load.
 
 ## Examples
 

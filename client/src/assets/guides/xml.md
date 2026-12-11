@@ -36,6 +36,14 @@ XML (Extensible Markup Language) describes data as nested elements, each optiona
 - Mismatched or unclosed tags, including forgetting that XML (unlike HTML) never tolerates an unclosed `<br>` or `<img>` — every element needs an explicit close or a self-closing `/>`.
 - Assuming an XML file that opens cleanly in a browser is "valid" — a browser only checks well-formedness; validity against a schema or DTD is a separate, stricter question this format leaves optional.
 
+## Import from a GitHub link
+
+**From URL**, beside Import, opens a public `.xml` or `.plist` file from GitHub: paste the file's link (`github.com/<owner>/<repo>/blob/<branch>/<path>`, or its `raw.githubusercontent.com` address) or a Gist's link, and it opens exactly as a file you picked would, with the same size limit.
+
+- **Your browser asks GitHub directly**, and only when you press **Load**; Bifrost's server is not involved. It is the one thing in this editor that contacts another site. GitHub sees your IP address and which file you asked for, never your document.
+- **GitHub allows 60 of these requests an hour per network**, shared by every device on it, and the dialog shows what is left. A branch whose name has a `/` in it can take up to three. A private repository cannot be read: GitHub answers as if the file were not there.
+- **Copy link** makes a `/atlas?from=<link>` address that opens the dialog with the link filled in, for a README badge or a message. Nothing is fetched until whoever opens it presses Load.
+
 ## Example
 
 ```xml

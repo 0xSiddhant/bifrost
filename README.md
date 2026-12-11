@@ -46,12 +46,12 @@ The app is organized into three category tabs, plus a few things that work every
 
 ### 🪄 Ollivanders — dev tools ("the tool chooses the maker")
 
-- 🧿 **Runestone** — JSON, JSONC and JSON Lines viewer/editor (a per-document JSON/JSONC/JSONL switch: comments and trailing commas survive format, minify and a comment-safe key sort; a `.jsonl` file is checked line by line, with a record navigator, per-record format/minify/sort and Copy as JSON array) with in-editor find and tree collapse-all
+- 🧿 **Runestone** — JSON, JSONC and JSON Lines viewer/editor (a per-document JSON/JSONC/JSONL switch: comments and trailing commas survive format, minify and a comment-safe key sort; a `.jsonl` file is checked line by line, with a record navigator, per-record format/minify/sort and Copy as JSON array) with in-editor find and tree collapse-all; **From URL** opens a public GitHub file or Gist (a commented `tsconfig.json` opens as JSONC)
 - ⚖️ **Variant** — structural JSON and JSONC diff (key order, formatting & comments are noise) with a raw-text fallback and cross-pane reveal; export as an RFC 6902 JSON Patch or a git-shaped unified `.patch`
-- 📖 **Edda** — Markdown editor with live preview (Mermaid diagrams render inline); share as a rendered page, raw `text/markdown`, or a printable HTML/PDF export
+- 📖 **Edda** — Markdown editor with live preview (Mermaid diagrams render inline); share as a rendered page, raw `text/markdown`, or a printable HTML/PDF export; **From URL** opens a public GitHub file, a Gist, or a repository's README
 - 🃏 **Loki** — JavaScript workbench: transforms, a regex tester, and a sandboxed Web-Worker runner
-- 🌳 **Groot** — YAML workspace: folding, comment-preserving formatting, a tree view, YAML ⇄ JSON, and an advisory rail for the traps YAML hides in plain sight (`country: no` is a string here and `false` to a YAML 1.1 reader)
-- 🌐 **Atlas** — XML workspace: format, minify, fold; an Apple property list also opens as an editable, Xcode-shaped table
+- 🌳 **Groot** — YAML workspace: folding, comment-preserving formatting, a tree view, YAML ⇄ JSON, and an advisory rail for the traps YAML hides in plain sight (`country: no` is a string here and `false` to a YAML 1.1 reader); **From URL** opens a public GitHub file or Gist
+- 🌐 **Atlas** — XML workspace: format, minify, fold; an Apple property list also opens as an editable, Xcode-shaped table; **From URL** opens a public GitHub file or Gist
 - 🗜 **Brotli** — compress text or a file, or decompress a `.br`, with a live gzip comparison and a one-click hand-off into whichever editor above the result fits
 - 🗃 **Pensieve** — one saved-document library across Runestone, Edda, Groot and Atlas, with a JSON/JSONC/JSONL format filter; every saved doc doubles as a public data URL (a JSONC Runestone is served as `application/jsonc`, a JSONL one as `application/jsonl`)
 - 💡 A header bulb opens a **guide panel** — a per-page format reference (JSON, Markdown, XML, YAML, JavaScript, Brotli) with copyable code examples
@@ -277,6 +277,7 @@ Operating & deploying:
 - [`docs/releasing.md`](docs/releasing.md) — automated releases (develop → main)
 - [`docs/cloud-profile.md`](docs/cloud-profile.md) — checklist for a future internet deployment
 - [`docs/offline-mode.md`](docs/offline-mode.md) — how pure-client pages keep working after the LAN drops
+- [`docs/github-import.md`](docs/github-import.md) — From URL in the four editors: the links it reads, what GitHub sees, the 60-an-hour limit
 - [`docs/THEME-SPEC.md`](docs/THEME-SPEC.md) · [`docs/DESIGN.md`](docs/DESIGN.md) — themes & design system
 - [`cli/README.md`](cli/README.md) — the `bifrost` command-line client
 - [`docs/api.md`](docs/api.md) — the API docs (Swagger UI) at `http://127.0.0.1:4647/docs` on the server machine, and how to reach them from another one
