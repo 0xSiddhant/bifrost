@@ -27,6 +27,10 @@ import { ApiError, HubUnavailableError, isHubClosed } from '../../core/api';
 import { usePanelFont } from '../../core/panelFont';
 import { fileNameFor, saveText } from '../../core/saveBlob';
 import { Button } from '../../core/ui/Button';
+import { ImportFromUrl } from '../../core/ui/ImportFromUrl';
+import { useImportFromUrl } from '../../core/ui/useImportFromUrl';
+import { EDITOR_FILES, editorAccepts } from '../../core/github/editors';
+import { importRulesFor } from '../../core/github/import';
 import { Card } from '../../core/ui/Card';
 import { PanelFontControl, UndoRedoControl } from '../../core/ui/PanelControls';
 import { JsonEditor, type JsonEditorHandle } from '../../core/ui/JsonEditor';
@@ -112,6 +116,8 @@ export function AtlasPage() {
 
   const editorRef = useRef<JsonEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // From URL (PLAN-45); `?from=` only on the unsaved editor.
+  const fromUrl = useImportFromUrl(!slug);
   // The live buffer, for handlers that must not read a stale render's copy.
   const textRef = useRef(text);
   textRef.current = text;
@@ -377,11 +383,15 @@ export function AtlasPage() {
     if (file) await importText(file.name, await file.text(), file.size);
   };
 
+  // From URL hands over a File built from GitHub's bytes: the picker's path.
+  const importFile = async (file: File) => importText(file.name, await file.text(), file.size);
+  const importRules = importRulesFor('atlas', config.maxDocKb * 1024);
+
   const onDrop = async (event: DragEvent) => {
     event.preventDefault();
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    if (!/\.(xml|plist)$/i.test(file.name)) {
+    if (!editorAccepts('atlas', file.name)) {
       fail('Only .xml or .plist files can be dropped here.');
       return;
     }
@@ -639,6 +649,15 @@ export function AtlasPage() {
                 Import
               </Button>
               <Button
+                ref={fromUrl.buttonRef}
+                size="sm"
+                variant="ghost"
+                title="Import a file from a GitHub link"
+                onClick={fromUrl.show}
+              >
+                From URL
+              </Button>
+              <Button
                 size="sm"
                 variant="ghost"
                 disabled={empty}
@@ -795,6 +814,15 @@ export function AtlasPage() {
         accept=".xml,.plist,application/xml,text/xml"
         hidden
         onChange={(event) => void onPickFile(event)}
+      />
+      <ImportFromUrl
+        open={fromUrl.open}
+        onClose={fromUrl.close}
+        rules={importRules}
+        onImport={importFile}
+        initialUrl={fromUrl.initialUrl}
+        returnFocusRef={fromUrl.buttonRef}
+        linkPath={EDITOR_FILES.atlas.path}
       />
     </>
   );

@@ -336,6 +336,42 @@ describe('RunestonePage — JSON and JSONC', () => {
     });
   });
 
+  // PLAN-45: one rule for every entry path (picker, drop, From URL). A .json
+  // file that parses only as JSONC (tsconfig.json, .vscode/settings.json)
+  // opens as JSONC and says so, instead of opening as broken JSON.
+  it('opens a commented .json as JSONC and says why, from the picker and from a drop', async () => {
+    const notices = () =>
+      [...document.querySelectorAll('.toast[role="status"]')]
+        .map((el) => el.textContent)
+        .join(' | ');
+    await render();
+    await importFile('tsconfig.json', COMMENTED);
+    expect(radio('jsonc').checked).toBe(true);
+    expect(notices()).toContain(
+      'Imported tsconfig.json. Opened as JSONC: it has comments or trailing commas.',
+    );
+    expect(await exported()).toEqual({
+      text: COMMENTED,
+      name: 'tsconfig.jsonc',
+      mime: 'application/jsonc',
+    });
+
+    await importFile('plain.json', '{"a": 1}');
+    expect(radio('json').checked).toBe(true);
+
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    const file = new File([COMMENTED], 'settings.json', { type: 'application/json' });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
+    const zone = container.querySelector('.rune-body');
+    if (!zone) throw new Error('no drop zone');
+    await act(async () => {
+      zone.dispatchEvent(drop);
+    });
+    await settle();
+    expect(radio('jsonc').checked).toBe(true);
+    expect(notices()).toContain('Imported settings.json. Opened as JSONC');
+  });
+
   it('keeps Unescape off in JSONC, with the reason, and offers Copy as strict JSON', async () => {
     putRunestoneSeed({ title: 'Seeded', text: COMMENTED, format: 'jsonc' });
     await render();
