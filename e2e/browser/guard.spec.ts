@@ -1,4 +1,5 @@
 import { test, expect } from '../support/fixtures.js';
+import { stubGithub } from '../support/github-stub.js';
 
 /**
  * The net's own proof: each of these bodies passes every assertion, and must
@@ -50,5 +51,38 @@ test.describe('the no-silent-errors guard', { tag: '@harness' }, () => {
   test('passes a clean page', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Your devices/ })).toBeVisible();
+  });
+
+  // PLAN-45 leans on Playwright running a page route before the guard's
+  // context route: a stubbed GitHub is answered and never reaches the guard,
+  // and the same call unstubbed is still an `external` violation.
+  test('lets a page-level GitHub stub answer before the guard', async ({ page }) => {
+    const stub = await stubGithub(page, () => ({
+      body: '{"stubbed":true}',
+      headers: { 'content-type': 'application/json', 'x-ratelimit-remaining': '59' },
+    }));
+    await page.goto('/');
+    const answer = await page.evaluate(async () => {
+      const response = await fetch('https://api.github.com/repos/o/r/contents/a.json?ref=main', {
+        credentials: 'omit',
+        headers: { Accept: 'application/vnd.github.raw+json' },
+      });
+      return {
+        body: await response.text(),
+        remaining: response.headers.get('x-ratelimit-remaining'),
+      };
+    });
+    expect(answer).toEqual({ body: '{"stubbed":true}', remaining: '59' });
+    expect(stub.requests.map((request) => request.method)).toEqual(['GET']);
+    stub.assertNoUnhandled();
+  });
+
+  test('still fails on the same GitHub call with no stub', async ({ page }) => {
+    test.fail();
+    await page.goto('/');
+    await page.evaluate(() =>
+      fetch('https://api.github.com/repos/o/r/contents/a.json?ref=main').catch(() => undefined),
+    );
+    await page.waitForTimeout(200);
   });
 });
