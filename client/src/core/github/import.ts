@@ -132,6 +132,8 @@ export const IMPORT_MESSAGES = {
     'This README is over 1 MB, more than GitHub sends here. Open it on GitHub instead.',
   gistNone: (rules: ImportRules, names: string[]) =>
     `This Gist holds ${listNames(names)}; ${rules.editor} opens ${rules.acceptsLabel}.`,
+  gistFileMissing: (name: string, names: string[]) =>
+    `This Gist has no file named ${name}; it holds ${listNames(names)}.`,
   gistEntryTooLarge: (name: string) =>
     `${name} is too large for GitHub to send here. Open the Gist on GitHub instead.`,
   unreadable: "GitHub's answer could not be read.",
@@ -291,10 +293,24 @@ async function loadGist(
   });
   const { files, htmlUrl } = readJson(response, asGist);
   const gistUrl = htmlUrl ?? `https://gist.github.com/${encodeURIComponent(link.id)}`;
+  // A raw link names its file exactly: if the Gist no longer holds it (deleted
+  // or renamed), another file is not what was linked. A page's `#file-` anchor
+  // is only a hint, as on GitHub, so a stale one falls back to the list.
   const hinted =
-    files.find((file) => link.fileName !== null && file.filename === link.fileName) ??
-    files.find((file) => link.anchor !== null && gistAnchor(file.filename) === link.anchor) ??
-    null;
+    link.fileName !== null
+      ? (files.find((file) => file.filename === link.fileName) ?? null)
+      : (files.find((file) => link.anchor !== null && gistAnchor(file.filename) === link.anchor) ??
+        null);
+  if (link.fileName !== null && hinted === null) {
+    throw new ImportRefusal(
+      IMPORT_MESSAGES.gistFileMissing(
+        link.fileName,
+        files.map((file) => file.filename),
+      ),
+      gistUrl,
+      response.rate,
+    );
+  }
   if (hinted && !rules.accepts(hinted.filename)) {
     throw new ImportRefusal(IMPORT_MESSAGES.wrongType(rules, hinted.filename), null, response.rate);
   }

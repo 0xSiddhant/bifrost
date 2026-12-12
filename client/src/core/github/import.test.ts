@@ -410,6 +410,47 @@ describe('a Gist', () => {
     expect(outcome.gistUrl).toBe(`https://gist.github.com/${GIST}`);
   });
 
+  it('refuses a raw link whose file the Gist no longer holds, never another file', async () => {
+    const { fetchImpl, calls } = github({
+      [api(`/gists/${GIST}`)]: gistReply(gistFile('current.json', '{"new":1}')),
+    });
+    const error = await refusal(
+      resolveGithubUrl(
+        `https://gist.githubusercontent.com/u/${GIST}/raw/deleted.json`,
+        RUNESTONE,
+        fetchImpl,
+      ),
+    );
+    expect(calls).toEqual([api(`/gists/${GIST}`)]);
+    expect(error).toBeInstanceOf(ImportRefusal);
+    expect(error.message).toBe('This Gist has no file named deleted.json; it holds current.json.');
+    expect((error as ImportRefusal).href).toBe(`https://gist.github.com/${GIST}`);
+    expect((error as ImportRefusal).rate?.remaining).toBe(58);
+    // Named exactly, it loads; a page's stale #file- anchor still falls back.
+    const named = github({
+      [api(`/gists/${GIST}`)]: gistReply(gistFile('current.json', '{"new":1}')),
+    });
+    const file = await fileOf(
+      resolveGithubUrl(
+        `gist.githubusercontent.com/u/${GIST}/raw/current.json`,
+        RUNESTONE,
+        named.fetchImpl,
+      ),
+    );
+    expect(file.name).toBe('current.json');
+    const anchored = github({
+      [api(`/gists/${GIST}`)]: gistReply(gistFile('current.json', '{"new":1}')),
+    });
+    const fallback = await fileOf(
+      resolveGithubUrl(
+        `gist.github.com/u/${GIST}#file-deleted-json`,
+        RUNESTONE,
+        anchored.fetchImpl,
+      ),
+    );
+    expect(fallback.name).toBe('current.json');
+  });
+
   it('says what a Gist holds when the editor opens none of it', async () => {
     const { fetchImpl } = github({
       [api(`/gists/${GIST}`)]: gistReply(gistFile('a.py', 'x'), gistFile('b.sh', 'y')),

@@ -96,6 +96,7 @@ builds one from the link in the box.
 | GitHub took too long to answer.                               | 15 seconds passed. Try again.                                                                                      |
 | That file is over the … limit.                                | The editor's `<EDITOR>_MAX_DOC_KB`.                                                                                |
 | Runestone opens .json, .jsonc and .jsonl files; this one is … | The link's extension belongs to another editor, named in the message.                                              |
+| This Gist has no file named …                                 | A raw Gist link names a file the Gist no longer holds (deleted or renamed). The message lists what it holds.       |
 
 A Content Security Policy added in front of Bifrost later must allow
 `connect-src https://api.github.com https://gist.githubusercontent.com`, or every
