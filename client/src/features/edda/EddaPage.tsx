@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -41,7 +43,34 @@ import { useDocumentDrafts } from '../../core/documentDrafts';
 import { legacyTextParse, type TextDraft } from '../../core/drafts/documents';
 import { DraftNotices } from '../../core/ui/DraftNotices';
 import { MarkdownPreview } from '../../core/ui/MarkdownPreview';
+import { ChunkBoundary } from '../../core/ui/ChunkBoundary';
+import { withChunkTimeout } from '../../core/chunkError';
+import { outlineTarget } from './githubAnchors';
+import { useGithubRender } from './useGithubRender';
 import './edda.css';
+
+/**
+ * The GitHub surface's chunk (PLAN-46): GitHub's stylesheet and the surface
+ * load only when a visitor switches to it. An object, so a test can make the
+ * import fail.
+ */
+export const githubPreviewChunk = {
+  load: () => import('./GithubPreview'),
+};
+
+/**
+ * A fresh lazy surface. React caches a rejected `lazy()` for good, so after a
+ * failed chunk the next switch builds a new one and is a real second attempt.
+ */
+function lazyGithubPreview() {
+  return lazy(() =>
+    withChunkTimeout(githubPreviewChunk.load()).then((module) => ({
+      default: module.GithubPreview,
+    })),
+  );
+}
+
+type Surface = 'bifrost' | 'github';
 
 const EDITOR_PLACEHOLDER = 'Write Markdown here — headings, lists, code, tables…';
 const RATIO_KEY = 'bifrost.edda.split';
@@ -115,6 +144,14 @@ export function EddaPage() {
   const [pinnedManual, setPinnedManual] = useState(false);
   const [syncScroll, setSyncScroll] = useState(true);
   const [showOutline, setShowOutline] = useState(false);
+  // Which preview the pane shows (PLAN-46). Kept across a phone's Edit /
+  // Preview toggle; GitHub's render lives as long as the page does.
+  const [surface, setSurface] = useState<Surface>('bifrost');
+  const github = useGithubRender();
+  const [GithubSurface, setGithubSurface] = useState(() => lazyGithubPreview());
+  // A node in state, not a ref: the surface arrives with its chunk, after the
+  // effects that need its scroller (scroll sync) have already run.
+  const [githubScroller, setGithubScroller] = useState<HTMLDivElement | null>(null);
 
   const editorRef = useRef<JsonEditorHandle>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -245,16 +282,19 @@ export function EddaPage() {
   // truly unmounted while editing — zero render/memory cost per owner spec.
   const previewVisible = layout === 'single' ? pane === 'preview' : true;
   const editorVisible = layout === 'single' ? pane === 'edit' : true;
+  // Bifrost's own render runs only while its surface shows: with GitHub's
+  // surface up it pauses, and renders once when the visitor switches back.
+  const localVisible = previewVisible && surface === 'bifrost';
 
   // One-shot render when the preview appears or the mode flips (pin/threshold).
   useEffect(() => {
-    if (previewVisible) renderNow(textRef.current);
-  }, [previewVisible, manualMode, renderNow]);
+    if (localVisible) renderNow(textRef.current);
+  }, [localVisible, manualMode, renderNow]);
 
   // Live incremental updates: ~200ms idle debounce inside rAF, so typing never
   // does synchronous render work. Skipped entirely in manual mode.
   useEffect(() => {
-    if (!previewVisible || manualMode) return;
+    if (!localVisible || manualMode) return;
     let raf = 0;
     const timer = window.setTimeout(() => {
       raf = requestAnimationFrame(() => renderNow(text));
@@ -263,15 +303,33 @@ export function EddaPage() {
       window.clearTimeout(timer);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [text, previewVisible, manualMode, renderNow]);
+  }, [text, localVisible, manualMode, renderNow]);
 
-  const previewStale = manualMode && previewVisible && text !== renderedRef.current;
+  const previewStale = manualMode && localVisible && text !== renderedRef.current;
 
-  // Approximate scroll sync (editor → preview), percentage-based, toggleable.
+  // GitHub's render belongs to the document it was made from: any change of
+  // document forgets it, and stops one in flight. The one exception is saving
+  // this unsaved document, which gives it an id but leaves it the same text;
+  // `save` names that id here. Back from the unsaved editor to a saved
+  // document is also "no id → an id", and must forget it (Codex on #140).
+  const { reset: resetGithub } = github;
+  const renderedDocId = useRef(docId);
+  const savedFromScratch = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = renderedDocId.current;
+    renderedDocId.current = docId;
+    if (previous === docId) return;
+    const justSaved = previous === null && docId !== null && savedFromScratch.current === docId;
+    savedFromScratch.current = null;
+    if (!justSaved) resetGithub();
+  }, [docId, resetGithub]);
+
+  // Approximate scroll sync (editor → preview), percentage-based, toggleable,
+  // onto whichever surface shows.
   useEffect(() => {
     if (!syncScroll || layout === 'single' || !previewVisible || !editorVisible) return;
     const scroller = editorRef.current?.scrollerElement();
-    const preview = previewRef.current;
+    const preview = surface === 'github' ? githubScroller : previewRef.current;
     if (!scroller || !preview) return;
     const onScroll = () => {
       const max = scroller.scrollHeight - scroller.clientHeight;
@@ -280,7 +338,24 @@ export function EddaPage() {
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
-  }, [syncScroll, layout, previewVisible, editorVisible, phase, html]);
+  }, [syncScroll, layout, previewVisible, editorVisible, phase, html, surface, githubScroller]);
+
+  // GitHub's surface could not be fetched: back to Bifrost's, and the next
+  // switch tries again with a fresh chunk.
+  const githubChunkFailed = useCallback((error: Error) => {
+    log.warn(`edda: the github preview's chunk could not be loaded: ${error.message}`, {
+      module: 'edda',
+    });
+    setSurface('bifrost');
+    setGithubSurface(() => lazyGithubPreview());
+    setNotice({
+      kind: 'danger',
+      message: "The GitHub preview couldn't load. Check the connection and try again.",
+    });
+  }, []);
+
+  // The one request: a press, with the live buffer, never a debounced copy.
+  const renderWithGithub = () => void github.render(textRef.current);
 
   // While local edits and a newer server copy disagree, nothing is saved
   // until the person picks one: Save would overwrite the server's.
@@ -297,6 +372,8 @@ export function EddaPage() {
         const doc = await saveEdda({ name: title, content: text });
         // Saved: this tab's scratch draft has done its job.
         drafts.saved(doc, 'scratch');
+        // The same document with an id now: GitHub's render of it stays.
+        savedFromScratch.current = doc.id;
         setDocId(doc.id);
         setTitle(doc.name);
         setSnapshot({ title: doc.name, text: doc.content });
@@ -464,6 +541,7 @@ export function EddaPage() {
     // for the scratch editor brings back this tab's scratch draft, if any.
     drafts.clear();
     drafts.reset();
+    github.reset();
     setPhase('new');
     setDocId(null);
     setSnapshot(null);
@@ -476,13 +554,18 @@ export function EddaPage() {
     if (slug) navigate('/edda');
   };
 
-  const jumpToHeading = (offset: number, id: string) => {
+  const jumpToHeading = (offset: number, id: string, index: number) => {
     if (layout === 'single') {
       setPane('edit');
       window.setTimeout(() => editorRef.current?.gotoOffset(offset), 0);
     } else {
       editorRef.current?.gotoOffset(offset);
-      previewRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ block: 'start' });
+      // GitHub's headings carry none of Bifrost's ids: by position, then text.
+      const target =
+        surface === 'github'
+          ? githubScroller && outlineTarget(githubScroller, index, headings)
+          : previewRef.current?.querySelector(`#${CSS.escape(id)}`);
+      target?.scrollIntoView({ block: 'start' });
     }
   };
 
@@ -517,6 +600,27 @@ export function EddaPage() {
     );
   }
 
+  // The pane's header leads with this on either surface (PLAN-46).
+  const surfaceSwitch = (
+    <div className="rune-viewtoggle edda-surfacetoggle" role="group" aria-label="Preview surface">
+      {(['bifrost', 'github'] as const).map((each) => (
+        <button
+          key={each}
+          type="button"
+          aria-pressed={surface === each}
+          className={`rune-viewtoggle__btn${surface === each ? ' is-active' : ''}`}
+          title={
+            each === 'github'
+              ? 'Show the document as GitHub renders it (sends nothing until you press Render)'
+              : "Bifrost's live preview"
+          }
+          onClick={() => setSurface(each)}
+        >
+          {each === 'github' ? 'GitHub' : 'Bifrost'}
+        </button>
+      ))}
+    </div>
+  );
   const preview = (
     <MarkdownPreview
       ref={previewRef}
@@ -703,7 +807,7 @@ export function EddaPage() {
                     >
                       <button
                         type="button"
-                        onClick={() => jumpToHeading(heading.offset, heading.id)}
+                        onClick={() => jumpToHeading(heading.offset, heading.id, index)}
                       >
                         {heading.text || '(untitled)'}
                       </button>
@@ -726,19 +830,47 @@ export function EddaPage() {
               )}
               {previewVisible && (
                 <div className="edda-preview-wrap">
-                  {previewStale && (
-                    <div className="edda-preview-notice">
-                      <span className="caption">
-                        {overLiveThreshold
-                          ? 'Large document — live preview is off.'
-                          : 'Preview paused.'}
-                      </span>
-                      <Button size="sm" onClick={() => renderNow(text)}>
-                        Refresh preview
-                      </Button>
-                    </div>
+                  {surface === 'bifrost' ? (
+                    <>
+                      <div className="edda-pane-head">
+                        {surfaceSwitch}
+                        {previewStale && (
+                          <div className="edda-pane-head__end">
+                            <span className="caption">
+                              {overLiveThreshold
+                                ? 'Large document — live preview is off.'
+                                : 'Preview paused.'}
+                            </span>
+                            <Button size="sm" onClick={() => renderNow(text)}>
+                              Refresh preview
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                      {preview}
+                    </>
+                  ) : (
+                    <ChunkBoundary onChunkError={githubChunkFailed}>
+                      <Suspense
+                        fallback={
+                          <div className="edda-pane-head">
+                            {surfaceSwitch}
+                            <span className="edda-pane-head__end caption">
+                              Loading the GitHub preview…
+                            </span>
+                          </div>
+                        }
+                      >
+                        <GithubSurface
+                          github={github}
+                          text={text}
+                          onRender={renderWithGithub}
+                          switcher={surfaceSwitch}
+                          scrollRef={setGithubScroller}
+                        />
+                      </Suspense>
+                    </ChunkBoundary>
                   )}
-                  {preview}
                 </div>
               )}
             </div>

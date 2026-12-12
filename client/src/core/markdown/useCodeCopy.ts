@@ -17,13 +17,15 @@ export function useCodeCopy(
   ref: RefObject<HTMLElement | null>,
   /** Re-run when the rendered HTML changes; the value itself is not read. */
   html: string,
+  /** Off on Edda's GitHub surface, which shows GitHub's blocks as sent (PLAN-46). */
+  enabled = true,
 ): void {
   useEffect(() => {
     const container = ref.current;
-    if (!container) return;
+    if (!container || !enabled) return;
     attachCodeCopyButtons(container);
     const onClick = (event: MouseEvent) => void handleCodeCopyClick(event);
     container.addEventListener('click', onClick);
     return () => container.removeEventListener('click', onClick);
-  }, [ref, html]);
+  }, [ref, html, enabled]);
 }

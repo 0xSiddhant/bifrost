@@ -1,0 +1,71 @@
+<h1>Spike Corpus</h1>
+<p>Intro paragraph with <strong>bold</strong>, <em>italic</em>, <del>strikethrough</del> and <code class="notranslate">code</code>.<br>
+Second line of the same paragraph.</p>
+<h2>Table</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th align="left">Left</th>
+<th align="center">Center</th>
+<th align="right">Right</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">a</td>
+<td align="center">b</td>
+<td align="right">c</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<h2>Task list</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" id="" disabled="" class="task-list-item-checkbox" aria-label="Incomplete task"> open task</li>
+<li class="task-list-item"><input type="checkbox" id="" disabled="" class="task-list-item-checkbox" aria-label="Completed task" checked=""> done task</li>
+</ul>
+<h2>Autolinks</h2>
+<p>Visit <a href="http://www.example.com" rel="nofollow">www.example.com</a> or <a href="https://example.org/path" rel="nofollow">https://example.org/path</a> and mail <a href="mailto:someone@example.com">someone@example.com</a>.</p>
+<h2>Footnote</h2>
+<p>Here is a footnote reference<sup><a href="#user-content-fn-1-9c6a5a60c606e1407fc8510db93055c0" id="user-content-fnref-1-9c6a5a60c606e1407fc8510db93055c0" data-footnote-ref="" aria-describedby="footnote-label">1</a></sup>.</p>
+<h2>Callout</h2>
+<div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title"><svg data-component="Octicon" class="octicon octicon-info mr-2" viewBox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p><p>Useful information.</p>
+</div>
+<h2>Details</h2>
+<details>
+<summary>Click to expand</summary>
+<p>Hidden <strong>content</strong>.</p>
+</details>
+<h2>Code</h2>
+<div class="highlight highlight-source-js"><pre class="notranslate"><span class="pl-k">const</span> <span class="pl-s1">x</span> <span class="pl-c1">=</span> <span class="pl-c1">1</span><span class="pl-kos">;</span>
+<span class="pl-smi">console</span><span class="pl-kos">.</span><span class="pl-en">log</span><span class="pl-kos">(</span><span class="pl-s">`x is <span class="pl-s1"><span class="pl-kos">${</span><span class="pl-s1">x</span><span class="pl-kos">}</span></span>`</span><span class="pl-kos">)</span><span class="pl-kos">;</span></pre></div>
+<pre class="notranslate"><code class="notranslate">no language
+</code></pre>
+<h2>Emoji</h2>
+<p>🎉 👍 🚀</p>
+<h2>Math</h2>
+<p>Inline <math-renderer class="js-inline-math" style="display: inline-block" data-run-id="9c6a5a60c606e1407fc8510db93055c0">$x^2 + y^2 = z^2$</math-renderer> and block:</p>
+<p><math-renderer class="js-display-math" style="display: block" data-run-id="9c6a5a60c606e1407fc8510db93055c0">$$
+\int_0^1 x,dx = \frac{1}{2}
+$$</math-renderer></p>
+<h2>Mermaid</h2>
+<div class="highlight highlight-source-mermaid"><pre class="notranslate"><span class="pl-k">graph</span> <span class="pl-c1">TD</span>
+  <span class="pl-ent">A</span><span class="pl-k">--&gt;</span><span class="pl-ent">B</span></pre></div>
+<h2>Links</h2>
+<p><a href="#table">Jump to table</a>, <a href="docs/guide.md">relative file</a>, <a href="https://example.com/" rel="nofollow">absolute</a>, <a href="mailto:a@example.com">mail</a>, <a target="_blank" rel="noopener noreferrer" href="img/logo.png"><img src="img/logo.png" alt="relative image" style="max-width: 100%;"></a>, <a target="_blank" rel="noopener noreferrer nofollow" href="https://camo.githubusercontent.com/e3611805fcc86f4c064933f7568373f2b3aa08c02138bb821e0cb447ced5e938/68747470733a2f2f6578616d706c652e636f6d2f7069632e706e67"><img src="https://camo.githubusercontent.com/e3611805fcc86f4c064933f7568373f2b3aa08c02138bb821e0cb447ced5e938/68747470733a2f2f6578616d706c652e636f6d2f7069632e706e67" alt="remote image" data-canonical-src="https://example.com/pic.png" style="max-width: 100%;"></a></p>
+<h2>Raw HTML</h2>
+&lt;script&gt;alert(1)&lt;/script&gt;
+<p><span>styled</span><br>
+js link<br>
+ </p>go<p></p>
+&lt;iframe src="https://example.com"&gt;&lt;/iframe&gt;
+&lt;style&gt;p{color:red}&lt;/style&gt;
+<h2>Duplicate</h2>
+<h2>Duplicate</h2>
+<h3>Héading with Ünïcode &amp; symbols!</h3>
+<section data-footnotes="" class="footnotes"><h2 id="footnote-label" class="sr-only">Footnotes</h2>
+<ol>
+<li id="user-content-fn-1-9c6a5a60c606e1407fc8510db93055c0">
+<p>The footnote text. <a href="#user-content-fnref-1-9c6a5a60c606e1407fc8510db93055c0" data-footnote-backref="" aria-label="Back to reference 1" class="data-footnote-backref">↩</a></p>
+</li>
+</ol>
+</section>

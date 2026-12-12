@@ -5,8 +5,8 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 ## Now
 
 - **Latest release:** `v2.2.0` (2026-11-21).
-- **Last plan:** PLAN-45, import from a GitHub link in Runestone, Edda, Groot and Atlas (#139).
-- **Next:** PLAN-46 and 47 are drafted (#128); PLAN-46 builds on PLAN-45's `core/github/` as merged, not its plan text. PLAN-99's backlog rows become numbered plans when scheduled.
+- **Last plan:** PLAN-46, Edda's GitHub preview and GitHub's callouts on every Markdown surface (#140).
+- **Next:** PLAN-47 is drafted (#128). PLAN-99's backlog rows become numbered plans when scheduled.
 
 ## Plans
 
@@ -58,7 +58,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 43 | Per-tab editor drafts | done | #122 |
 | 44 | Runestone JSONL | done | #127 |
 | 45 | GitHub import: a From URL action in four editors | done | #139 |
-| 46 | Edda GitHub preview and callouts | drafted | #128 |
+| 46 | Edda GitHub preview and callouts | done | #140 |
 | 47 | Boilerplate: `.gitignore` and licence tool | drafted | #128 |
 | 99 | Future backlog | reference | |
 
@@ -79,9 +79,12 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - PLAN-44: on an iPhone and iPad, a `.jsonl` picked from Files opens as JSONL (Safari may give it no type), the Record Navigator fits and its line entry brings up the number pad; `./bifrost test e2e webkit` before the release.
 - PLAN-45: `./bifrost test e2e webkit`, and on an iPhone or iPad the From URL dialog (focus, Esc, the Gist chooser) and the wrapped editor toolbars. From both the built hub and the standalone site, on a network with its own budget, import a public `package.json`, a commented `tsconfig.json`, a README, and a Gist file over about 1 MB (it is truncated, so this confirms `gist.githubusercontent.com` answers CORS; if not, list such files as too large, one line in `import.ts`).
 
+- PLAN-46: `./bifrost test e2e webkit`, and on an iPhone or iPad the preview's Bifrost | GitHub switch, a real **Render with GitHub** (Safari's preflight for the JSON request), the GitHub surface's layout in both pane modes, and its palette following a light and a dark theme.
+
 ## Journey
 
 - **July 2026: the hub.** Foundation and design system, then file transfer, previews, themes, Heimdall, clipboard sync and presence (`v1.0.0`, 07-16). Then the editors and LAN tools: Runestone, Variant, Edda, Loki, Accio, Nimbus and Portkey, plus ops and observability (`v1.1.0`–`v1.3.0`).
 - **August–September: Ollivanders and the CLI.** The toolbox, the Pensieve, Groot, Atlas, Brotli, Mermaid and PDF export, offline mode, download folders, diff export, the `bifrost` CLI, Saga and the Guide panel (`v1.4.0`, 09-12). Then pagination.
 - **October: an API you can trust, and two builds.** Response schemas and contract tests behind browser journeys, black-box API tests, load testing, a standalone public site with no server, a separate web host and API server, `/api/v1`, API docs and per-process Docker images (`v2.0.0`, 10-25). Then load performance (Lighthouse 60 → 93) and the Halloween world (`v2.1.0`, 10-29; `v2.1.1` an audit fix).
 - **November: documents and drafts.** First-load CSS took the public site to Lighthouse 96 (`v2.2.0`, 11-21). Then the Yule world became the default; Runestone gained JSONC, then JSON Lines with a record navigator; editor drafts became per tab; Heimdall can manage staged uploads and downloads; the standalone site ships as a GHCR image on each release. CI dropped WebKit (run by hand before a release) and skips documentation-only changes. The `.agents/` files were cut from about 2 MB to what a session needs (owner, 11-27).
+- **December: editors that reach out.** Every editor downloads its own file; From URL opens a public GitHub file in four editors (PLAN-45); Edda shows a document as GitHub's API renders it, on a click, and draws GitHub's callouts on every Markdown surface (PLAN-46).

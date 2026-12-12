@@ -394,6 +394,36 @@ test.describe('standalone features', () => {
     },
   );
 
+  // PLAN-46: Edda's GitHub preview needs no hub either. Render sends the text
+  // to GitHub (stubbed) once, and no hub stub is touched.
+  test('Edda renders with GitHub with no hub', routes('/edda'), async ({ page, stubCalls }) => {
+    const stub = await stubGithub(page, (request) =>
+      request.method === 'POST' && request.url === 'https://api.github.com/markdown'
+        ? {
+            body: '<h1>Völuspá</h1><p>Rendered by GitHub.</p>',
+            headers: {
+              'content-type': 'text/html;charset=utf-8',
+              'x-ratelimit-limit': '60',
+              'x-ratelimit-remaining': '56',
+            },
+          }
+        : undefined,
+    );
+    await page.goto('/edda');
+    await typeIntoEditor(page, '# Völuspá\n');
+    const pane = page.getByRole('group', { name: 'Pane' });
+    if (await pane.isVisible()) await press(page, pane.getByRole('button', { name: 'Preview' }));
+    await press(
+      page,
+      page.getByRole('group', { name: 'Preview surface' }).getByRole('button', { name: 'GitHub' }),
+    );
+    await press(page, page.getByRole('button', { name: 'Render with GitHub' }));
+    await expect(page.locator('.gh-preview .markdown-body')).toContainText('Rendered by GitHub.');
+    expect(stub.requests.filter((request) => request.method === 'POST')).toHaveLength(1);
+    expect(await stubCalls(page)).toEqual([]);
+    stub.assertNoUnhandled();
+  });
+
   test('a hub-only hand-off (the Pensieve button) shows the sheet over the page', async ({
     page,
   }) => {
