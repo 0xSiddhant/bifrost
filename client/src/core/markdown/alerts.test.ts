@@ -85,7 +85,9 @@ describe('callouts: the rule', () => {
   });
 
   it('keeps inline markup and resolved reference links in the first paragraph', () => {
-    const html = renderMarkdown('> [!NOTE]\n> See [the docs][d] *now*.\n\n[d]: https://example.com/');
+    const html = renderMarkdown(
+      '> [!NOTE]\n> See [the docs][d] *now*.\n\n[d]: https://example.com/',
+    );
     expect(html).toContain('<p>See <a href="https://example.com/">the docs</a> <em>now</em>.</p>');
   });
 
@@ -124,18 +126,21 @@ describe('callouts: nothing else changes', () => {
   it("falls back to marked's own blockquote, byte for byte", () => {
     // No heading or code here: those are the renderer's own overrides.
     const source = '> A quote\n> over two lines.\n\n> - a list\n>\n> > nested\n\nAfter.';
-    const plain = DOMPurify.sanitize(new Marked({ gfm: true, breaks: false }).parse(source) as string, {
-      ADD_ATTR: ['target', 'id'],
-    });
+    const plain = DOMPurify.sanitize(
+      new Marked({ gfm: true, breaks: false }).parse(source) as string,
+      {
+        ADD_ATTR: ['target', 'id'],
+      },
+    );
     expect(renderMarkdown(source)).toBe(plain);
   });
 
-  it("renders every Markdown document in the repository exactly as before", async () => {
+  it('renders every Markdown document in the repository exactly as before', async () => {
     // "Before" is the same renderer with the callout pass taken out.
     vi.resetModules();
     vi.doMock('./alerts', async (load) => ({
       ...(await load<typeof import('./alerts')>()),
-      markAlerts: <T,>(tokens: T) => tokens,
+      markAlerts: <T>(tokens: T) => tokens,
     }));
     const before = (await import('./render')).renderMarkdown;
     vi.doUnmock('./alerts');

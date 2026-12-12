@@ -1,0 +1,103 @@
+/* Edda's GitHub surface (PLAN-46), loaded with its lazy chunk. The frame, the
+   bar and the notes are Bifrost's, in theme tokens; inside .markdown-body the
+   look is GitHub's own stylesheet (github-markdown.css), background included,
+   so its contrast is GitHub's and does not depend on the Bifrost theme. */
+
+.gh-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.gh-preview__bar {
+  flex-wrap: wrap;
+}
+
+.gh-preview__status {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gh-preview__error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-left: 3px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.gh-preview__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.gh-preview__notes {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  max-width: 46rem;
+}
+
+.gh-preview__lead {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* GitHub's page pads its Markdown box; the pane's box is this one. */
+.gh-preview .markdown-body {
+  padding: var(--space-4) var(--space-5);
+}
+
+/* Bifrost's base rules reach every element (core/base.css); inside GitHub's
+   look they are undone, so the pane shows GitHub's typography and images. */
+.gh-preview .markdown-body :is(h1, h2, h3, h4) {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+
+.gh-preview .markdown-body :is(img, video) {
+  display: inline;
+}
+
+/* GitHub's page hides its "Footnotes" heading for sight; the stylesheet does
+   not carry the rule, so it is here. */
+.gh-preview .markdown-body .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Edda draws a Mermaid block here; GitHub's own page would draw it with its
+   own script. Sized as on Bifrost's surface (core/ui/ui.css). */
+.gh-preview .markdown-body figure.mermaid {
+  margin: 0 0 var(--space-4);
+  text-align: center;
+}
+
+.gh-preview .markdown-body figure.mermaid svg {
+  max-width: 100% !important;
+  height: auto;
+  margin-inline: auto;
+}
+
+.gh-preview .markdown-body figure.mermaid--error {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+}

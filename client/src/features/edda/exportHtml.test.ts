@@ -89,7 +89,9 @@ describe('exportHtmlDocument', () => {
     for (const token of ['--ok', '--warn', '--danger', '--accent-2']) {
       expect(html).toMatch(new RegExp(`^\\s+${token}: `, 'm'));
     }
-    expect(html).toContain('pre, table, blockquote, figure, .markdown-alert { break-inside: avoid; }');
+    expect(html).toContain(
+      'pre, table, blockquote, figure, .markdown-alert { break-inside: avoid; }',
+    );
   });
 
   it('escapes the title', async () => {
