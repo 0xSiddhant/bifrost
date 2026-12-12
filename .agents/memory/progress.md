@@ -5,8 +5,8 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 ## Now
 
 - **Latest release:** `v2.2.0` (2026-11-21).
-- **Last plan:** PLAN-44, Runestone JSONL (#127).
-- **Next:** PLAN-45, 46 and 47, a GitHub integration, are drafted (#128); PLAN-99's backlog rows become numbered plans when scheduled.
+- **Last plan:** PLAN-45, import from a GitHub link in Runestone, Edda, Groot and Atlas (#139).
+- **Next:** PLAN-46 and 47 are drafted (#128); PLAN-46 builds on PLAN-45's `core/github/` as merged, not its plan text. PLAN-99's backlog rows become numbered plans when scheduled.
 
 ## Plans
 
@@ -57,7 +57,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 42 | Runestone JSONC | done | #119 |
 | 43 | Per-tab editor drafts | done | #122 |
 | 44 | Runestone JSONL | done | #127 |
-| 45 | GitHub import: a From URL action in four editors | drafted | #128 |
+| 45 | GitHub import: a From URL action in four editors | done | #139 |
 | 46 | Edda GitHub preview and callouts | drafted | #128 |
 | 47 | Boilerplate: `.gitignore` and licence tool | drafted | #128 |
 | 99 | Future backlog | reference | |
@@ -77,6 +77,7 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - PLAN-43: Chrome's and Safari's own Duplicate tab keep separate drafts; ⌘⇧T within 10 minutes brings the draft back; Safari on iPhone unloading a background tab restores it without an offer; a device with a pre-update draft is offered it once.
 - #138: on an iPhone and iPad, each editor's Download saves its file on the standalone site (the object URL now outlives the click by 40 s for WebKit), and the editor heads wrap cleanly.
 - PLAN-44: on an iPhone and iPad, a `.jsonl` picked from Files opens as JSONL (Safari may give it no type), the Record Navigator fits and its line entry brings up the number pad; `./bifrost test e2e webkit` before the release.
+- PLAN-45: `./bifrost test e2e webkit`, and on an iPhone or iPad the From URL dialog (focus, Esc, the Gist chooser) and the wrapped editor toolbars. From both the built hub and the standalone site, on a network with its own budget, import a public `package.json`, a commented `tsconfig.json`, a README, and a Gist file over about 1 MB (it is truncated, so this confirms `gist.githubusercontent.com` answers CORS; if not, list such files as too large, one line in `import.ts`).
 
 ## Journey
 

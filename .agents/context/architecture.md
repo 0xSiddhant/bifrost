@@ -66,6 +66,14 @@ One client source, two builds by Vite mode:
 - **Editor size caps are build constants**; the server warns at boot when its `.env` disagrees.
 - **Standalone SEO:** `client/seoBuild.ts` writes a real HTML file per public page.
 
+## GitHub from the browser (PLAN-45)
+
+Runestone, Edda, Groot and Atlas have a **From URL** action (`core/ui/ImportFromUrl.tsx`) that opens a public GitHub file, a Gist or (Edda) a README. The visitor's browser calls `api.github.com` directly and anonymously; the hub takes no part, so it works the same on the standalone site, and it is the one deliberate request to another host (the e2e guard still fails an unstubbed one; specs stub it with `e2e/support/github-stub.ts`).
+
+- **`core/github/`:** `request.ts` is the only `fetch` to GitHub (a CORS-simple GET with `Accept` only, no credentials, no referrer, a 15 s timeout, the body read under the editor's cap, typed `GithubError`s); `url.ts` parses links with exact hosts and no path tricks; `import.ts` turns a link into a `File` (a slashed ref is guessed shortest first, at most three requests); `editors.ts` is what each editor opens.
+- **One funnel:** the dialog hands the editor a `File`, which goes through the picker's own import (cap, title, notice); in Runestone that is `core/json`'s `resolveImportFormat`, the one rule for picker, drop and URL.
+- **Spent only on a click:** `?from=<link>` on an unsaved editor fills the dialog in and requests nothing. The dialog shows the budget GitHub reports; a failure is logged by kind and status, never with the link.
+
 ## Page load (PLAN-40, PLAN-41)
 
 - Text assets are compressed at build time (`.br`, `.gz`) and served `preCompressed`; `/assets/` is immutable-cached, everything else `no-cache`.

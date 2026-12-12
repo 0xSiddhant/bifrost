@@ -33,6 +33,14 @@ Markdown is a lightweight syntax for formatting plain text that still reads natu
 - Forgetting the blank line before and after a block element (a list, a code fence, a blockquote) — Markdown generally needs that surrounding blank line to recognize where the block starts and ends.
 - Nesting a list under another item with inconsistent indentation — a nested list generally needs to line up with the text of the parent bullet, not just be indented "some," or it renders as a new top-level list instead of a nested one.
 
+## Import from a GitHub link
+
+**From URL**, beside Import, opens a public file from GitHub: paste a file's link (`github.com/<owner>/<repo>/blob/<branch>/<path>`, or its `raw.githubusercontent.com` address) or a Gist's link, and it opens exactly as a file you picked would, with the same size limit. A repository's link, or a folder's, opens its README.
+
+- **Your browser asks GitHub directly**, and only when you press **Load**; Bifrost's server is not involved. It is the one action in this editor that asks another site for anything, though the preview loads any image a document links to, as every Markdown viewer does: a README's badges come from their own hosts. GitHub sees your IP address and which file you asked for, never your document.
+- **GitHub allows 60 of these requests an hour per network**, shared by every device on it, and the dialog shows what is left. A branch whose name has a `/` in it can take up to three. A private repository cannot be read: GitHub answers as if the file were not there.
+- **Copy link** makes a `/edda?from=<link>` address that opens the dialog with the link filled in, for a README badge or a message. Nothing is fetched until whoever opens it presses Load.
+
 ## Example
 
 ```markdown

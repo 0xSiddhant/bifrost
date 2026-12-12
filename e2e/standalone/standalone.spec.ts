@@ -4,6 +4,7 @@ import { downloadBytes } from '../support/files.js';
 import { fromRepoRoot } from '../support/paths.js';
 import { routes } from '../support/journey.js';
 import { makePdf } from '../support/pdf.js';
+import { stubGithub } from '../support/github-stub.js';
 import { test, expect } from '../support/standalone-fixtures.js';
 import { mainNav, navigate, press, typeIntoEditor } from '../support/ui.js';
 
@@ -337,6 +338,61 @@ test.describe('standalone features', () => {
       expect(instead).toEqual(direct);
     });
   }
+
+  // PLAN-45: From URL needs no hub. The browser asks GitHub (stubbed here; the
+  // guard fails any unstubbed call), and no hub stub is touched.
+  test(
+    'From URL opens a GitHub file in each editor with no hub',
+    routes('/runestone', '/edda', '/groot', '/atlas'),
+    async ({ page, stubCalls }) => {
+      const files: Record<string, { path: string; body: string; see: string }> = {
+        runestone: { path: 'bridge.json', body: '{"realm": "midgard"}', see: 'midgard' },
+        edda: { path: 'notes.md', body: '# Völuspá\n', see: 'Völuspá' },
+        groot: { path: 'realm.yaml', body: 'realm: asgard\n', see: 'asgard' },
+        atlas: {
+          path: 'realms.xml',
+          body: '<realms><realm name="vanaheim"/></realms>\n',
+          see: 'vanaheim',
+        },
+      };
+      const stub = await stubGithub(page, (request) => {
+        const hit = Object.values(files).find(
+          (file) =>
+            request.url ===
+            `https://api.github.com/repos/acme/bridge/contents/${file.path}?ref=main`,
+        );
+        return hit
+          ? {
+              body: hit.body,
+              headers: {
+                'content-type': 'application/vnd.github.raw+json; charset=utf-8',
+                'x-ratelimit-limit': '60',
+                'x-ratelimit-remaining': '57',
+              },
+            }
+          : undefined;
+      });
+      for (const [kind, file] of Object.entries(files)) {
+        await page.goto(`/${kind}`);
+        await press(page, page.getByRole('button', { name: 'From URL' }));
+        const dialog = page.getByRole('dialog', { name: 'Import from a GitHub link' });
+        await dialog
+          .getByLabel('GitHub link')
+          .fill(`github.com/acme/bridge/blob/main/${file.path}`);
+        await press(page, dialog.getByRole('button', { name: 'Load' }));
+        await expect(dialog).toBeHidden();
+        await expect(
+          page.getByRole('status').filter({ hasText: `Imported ${file.path}` }),
+        ).toBeVisible();
+        await expect(page.locator('.cm-content').filter({ visible: true }).first()).toContainText(
+          file.see,
+        );
+        expect(await stubCalls(page), kind).toEqual([]);
+      }
+      expect(stub.requests).toHaveLength(4);
+      stub.assertNoUnhandled();
+    },
+  );
 
   test('a hub-only hand-off (the Pensieve button) shows the sheet over the page', async ({
     page,
