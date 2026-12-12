@@ -1,9 +1,10 @@
 import type { CoordBackend, CoordTx } from './coordinator';
 import {
+  KEEP_CLOSED_MS,
   LEFT_PREFIX,
-  OFFER_GRACE_MS,
-  PRUNE_GRACE_MS,
   RECORD_PREFIX,
+  RELOAD_WINDOW_MS,
+  TOMBSTONE_KEEP_MS,
   departureValue,
   hashText,
   leftKey,
@@ -21,25 +22,30 @@ import {
 import { storageErrorReason, type DraftStorage } from './storage';
 
 /**
- * The cross-tab half of PLAN-43: which tab is known to have closed, offering
- * and transferring its draft exactly once, pruning closed tabs' drafts, and
- * recovering the four pre-PLAN-43 single-slot drafts.
+ * The cross-tab half of PLAN-43: which tabs have left, offering a departed
+ * tab's draft to another tab exactly once, pruning old drafts, and recovering
+ * the four pre-PLAN-43 single-slot drafts.
  *
- * **Known closed.** No browser event tells a closing tab from one that is
- * reloading or navigating to another site: the spike saw the same
- * `pagehide(persisted=false)` for all three. So a tab is known closed only when
- * (1) it left a departure marker naming its page lifetime (written last, at
- * `pagehide` with `persisted === false`, after its drafts were flushed), (2)
- * the IndexedDB registry still names that same lifetime — a reload, a Back
- * navigation or a reopened tab registers a new one the moment it starts — and
- * (3) the marker is older than a grace period. A frozen, discarded or killed
- * tab, or one in the back/forward cache, writes no marker and is never
- * treated as closed. The owner accepted the one residual risk (2026-11-26): a
- * tab that leaves the app and comes back later than the grace may find its
- * draft moved to another tab (after 10 s) or pruned (after 10 minutes).
+ * **Departed, not closed.** No browser event tells a closing tab from one
+ * that is reloading, navigating to another site, or being discarded to save
+ * memory: Chrome fires the same `pagehide(persisted=false)` for all of them,
+ * and a discarded tab, like a session the browser restores, comes back later
+ * under the same tab id. So a tab counts as departed when (1) it left a
+ * departure marker naming its page lifetime (written last, at `pagehide` with
+ * `persisted === false`, after its drafts were flushed) and (2) the IndexedDB
+ * registry still names that same lifetime: a reload, a Back navigation or a
+ * returning tab registers a new one the moment it starts. A frozen or killed
+ * tab, or one in the back/forward cache, writes no marker.
+ *
+ * **Nothing is taken from a departed tab** (owner, 2026-12-12), because it may
+ * come back. Another tab is offered its draft at once, and a restore copies
+ * it: the draft stays under its own tab, hidden from further offers, and is
+ * that tab's again if it returns. A departed tab's drafts go only after
+ * `KEEP_CLOSED_MS`, or sooner when browser storage is full and a tab needs
+ * room for what is on screen (`makeRoom`).
  */
 
-export { OFFER_GRACE_MS, PRUNE_GRACE_MS } from './records';
+export { KEEP_CLOSED_MS, RELOAD_WINDOW_MS, TOMBSTONE_KEEP_MS } from './records';
 /**
  * A claim older than this is assumed abandoned (its tab died mid-transfer) and
  * is reconciled: completed if its destination verifies, released if not. A
@@ -90,7 +96,7 @@ interface LegacyJournal {
 const tabEntryKey = (tab: string) => `tab:${tab}`;
 const goneKey = (key: string) => `gone:${key}`;
 const legacyJournalKey = (feature: DraftFeature) => `legacy:${feature}`;
-/** A closed tab's draft someone dismissed: not offered again, in any tab. */
+/** A departed tab's draft someone dismissed: not offered again, in any tab. */
 const dismissedKey = (key: string) => `dismissed:${key}`;
 /** The pre-update draft someone dismissed, by the hash of its raw value. */
 const legacyDismissedKey = (feature: DraftFeature) => `dismissed-legacy:${feature}`;
@@ -193,23 +199,21 @@ function tryRemove(local: DraftStorage, key: string): boolean {
   }
 }
 
-/** Claims whose tab died mid-transfer: complete them if the copy landed, release them if not. */
+/**
+ * Claims whose tab died mid-transfer: complete them if the copy landed,
+ * release them if not. Either way the source stays where it is.
+ */
 function reconcileClaims(tx: CoordTx, local: DraftStorage, now: number): void {
   for (const key of tx.keys()) {
     if (!key.startsWith('gone:')) continue;
     const gone = asGone(tx.get(key));
     if (!gone || gone.phase !== 'claimed' || now - gone.at <= CLAIM_LEASE_MS) continue;
-    const source = key.slice('gone:'.length);
     const destParts = gone.dest ? parseRecordKey(gone.dest) : null;
     const dest =
       destParts && gone.dest ? parseEnvelope(local.get(gone.dest), anyPayload, destParts) : null;
-    if (dest && payloadHash(dest.payload) === gone.hash) {
+    if (dest && payloadHash(dest.payload) === gone.hash)
       tx.put(key, { ...gone, phase: 'done', at: now } satisfies GoneEntry);
-      const parts = parseRecordKey(source);
-      if (parts && notReclaimed(tx, parts.tab, gone.srcInstance)) tryRemove(local, source);
-    } else {
-      tx.del(key);
-    }
+    else tx.del(key);
   }
 }
 
@@ -257,22 +261,26 @@ export function writeDeparture(local: DraftStorage, me: Me, at: number): void {
 export interface FoundOffer<P> {
   key: string;
   envelope: DraftEnvelope<P>;
-  /** The closed tab's page lifetime, for `dismissOffer`. */
+  /** The departed tab's page lifetime, for `dismissOffer`. */
   srcInstance: string;
 }
 
 export interface OfferSearch<P> {
   offer: FoundOffer<P> | null;
-  /** When a departure too recent to offer yet will be old enough. */
+  /**
+   * When to look again: the offered tab left so recently that it may be
+   * reloading, and the offer should go if it comes back.
+   */
   recheckAt: number | null;
 }
 
 /**
  * The one draft a blank tab may be offered for this editor and workspace: the
- * newest (latest departure, then latest save) whose tab is known closed, which
- * nobody has claimed and nobody has dismissed. While the newest is still inside
- * the grace (its tab may be reloading), nothing older is offered meanwhile:
- * `recheckAt` says when to look again.
+ * newest (latest departure, then latest save) of a departed tab, offered at
+ * once. Once that one has been restored somewhere, claimed or dismissed,
+ * nothing older is offered: the newest draft wins (owner, 2026-11-26), and
+ * the older ones wait for their own tabs. A departure inside the reload
+ * window comes with `recheckAt`.
  */
 export async function findOffer<P>(
   ctx: ProtocolContext,
@@ -292,31 +300,27 @@ export async function findOffer<P>(
       if (parts.feature !== feature || parts.workspace !== workspace || parts.tab === me.tab)
         continue;
       const departure = departed.get(parts.tab);
-      if (!departure || tx.get(goneKey(record.key)) !== undefined) continue;
-      if (asDismissal(tx.get(dismissedKey(record.key)))?.about === departure.instance) continue;
+      if (!departure) continue;
       const envelope = parseEnvelope(ctx.local.get(record.key), codec, parts);
       if (!envelope || !worth(envelope.payload)) continue;
       candidates.push({ record, departure, savedAt: envelope.savedAt, envelope });
     }
     const newest = candidates.sort(newestFirst)[0];
     if (!newest) return { offer: null, recheckAt: null };
-    if (now - newest.departure.at < OFFER_GRACE_MS) {
-      return { offer: null, recheckAt: newest.departure.at + OFFER_GRACE_MS };
-    }
+    const { record, departure } = newest;
+    if (tx.get(goneKey(record.key)) !== undefined) return { offer: null, recheckAt: null };
+    if (asDismissal(tx.get(dismissedKey(record.key)))?.about === departure.instance)
+      return { offer: null, recheckAt: null };
     return {
-      offer: {
-        key: newest.record.key,
-        envelope: newest.envelope,
-        srcInstance: newest.departure.instance,
-      },
-      recheckAt: null,
+      offer: { key: record.key, envelope: newest.envelope, srcInstance: departure.instance },
+      recheckAt: now - departure.at < RELOAD_WINDOW_MS ? departure.at + RELOAD_WINDOW_MS : null,
     };
   });
 }
 
 /**
- * Not this one: a closed tab's draft the person dismissed is not offered
- * again, in this tab or any other, while that tab stays closed. The draft
+ * Not this one: a departed tab's draft the person dismissed is not offered
+ * again, in this tab or any other, while that tab stays away. The draft
  * itself stays where it is (pruned by the usual rules); a tab that comes back
  * starts a new lifetime, and its drafts count afresh.
  */
@@ -356,8 +360,8 @@ function writeVerified(local: DraftStorage, key: string, raw: string): string | 
 
 /**
  * What a restore holds once it has claimed a draft: where the copy goes, and
- * how to read, release and complete the claim (a closed tab's `gone:` entry,
- * or the pre-update draft's journal).
+ * how to read, release and complete the claim (a departed tab's `gone:`
+ * entry, or the pre-update draft's journal).
  */
 interface Transfer<P, E> {
   dest: string;
@@ -374,12 +378,13 @@ interface Transfer<P, E> {
   /**
    * Mark the claim done. Returns what removes the source once that has
    * committed (true when removed or no longer there), or null when the
-   * source must stay.
+   * source stays (a departed tab's draft always does).
    */
   complete: (tx: CoordTx, held: E) => (() => boolean) | null;
   /** The claimed draft is still where it was offered from. */
   sourceKept: () => boolean;
-  keptSourceWarning: string;
+  /** Said when `complete`'s removal of the source failed. */
+  keptSourceWarning?: string;
 }
 
 /**
@@ -392,9 +397,10 @@ interface Transfer<P, E> {
  * released, the source stays where it was, and the copy this restore wrote is
  * removed.
  *
- * No step leaves the draft nowhere. The source is removed only after the
+ * No step leaves the draft nowhere. A departed tab's draft is never removed
+ * by a restore; the pre-update draft's old key is removed only after the
  * transaction that marks the transfer done has committed (localStorage does
- * not roll back with IndexedDB), and this tab's copy is removed only while
+ * not roll back with IndexedDB). This tab's copy is removed only while
  * another copy is known to exist: the source, or another tab's claim on the
  * same draft. A restore that cannot stand down without losing the draft
  * completes instead, and a change that lands after the transfer completed
@@ -480,9 +486,9 @@ async function finishTransfer<P, E>(
   }
   if (outcome === 'lost') {
     // The claim is gone and so is the source, with nothing to say where the
-    // draft went: a tab whose transfer another tab completed, then the closed
-    // tab came back and its new lifetime cleared that record. This tab's copy
-    // may be the only one left: it stays, and is shown.
+    // draft went (pruned while this tab stalled, or cleared by its own tab
+    // after coming back). This tab's copy may be the only one left: it
+    // stays, and is shown.
     restoreCopy();
     return { status: 'ok', payload: t.claimed.payload, savedAt: t.claimed.savedAt };
   }
@@ -493,17 +499,18 @@ async function finishTransfer<P, E>(
     status: 'ok',
     payload: t.claimed.payload,
     savedAt: t.claimed.savedAt,
-    ...(removed ? {} : { warning: t.keptSourceWarning }),
+    ...(removed || !t.keptSourceWarning ? {} : { warning: t.keptSourceWarning }),
   };
 }
 
 /**
- * Take a closed tab's draft into this tab, once: claim it, write and verify
- * this tab's copy, then mark the claim done and remove the source. A failed
- * write releases the claim and keeps the source; a lost claim removes the
- * copy, so two tabs never both restore it. `unchanged` says whether the
- * buffer on screen is still what it was when the person chose to restore:
- * see `finishTransfer`.
+ * Copy a departed tab's draft into this tab, once: claim it, write and verify
+ * this tab's copy, then mark the claim done. The source stays where it is,
+ * hidden from further offers, so a tab that was only discarded still finds
+ * its draft when it comes back. A failed write releases the claim; a lost
+ * claim removes the copy, so two tabs never both restore it. `unchanged` says
+ * whether the buffer on screen is still what it was when the person chose to
+ * restore: see `finishTransfer`.
  */
 export async function acceptOffer<P>(
   ctx: ProtocolContext,
@@ -526,8 +533,9 @@ export async function acceptOffer<P>(
       // This tab's own draft for the workspace is never overwritten: it was
       // typed after the offer appeared, and is newer work than the offer.
       if (!unchanged() || holdsOwn(ctx.local, dest, destParts)) return 'own' as const;
+      // A tab that came back (it was reloading) keeps its draft to itself.
       const departure = confirmedDepartures(tx, ctx.local).get(source.tab);
-      if (!departure || now - departure.at < OFFER_GRACE_MS) return null;
+      if (!departure) return null;
       if (tx.get(tombstone) !== undefined) return null;
       const envelope = parseEnvelope(ctx.local.get(sourceKey), codec, source);
       if (!envelope) return null;
@@ -573,18 +581,11 @@ export async function acceptOffer<P>(
         if (gone?.phase === 'claimed' && gone.instance === me.instance) tx.del(tombstone);
       },
       complete: (tx, gone) => {
+        // Done, and hidden from further offers; the source stays with its tab.
         tx.put(tombstone, { ...gone, phase: 'done', at: ctx.now() } satisfies GoneEntry);
-        if (!notReclaimed(tx, source.tab, gone.srcInstance)) return null;
-        // After the commit: only the draft that was claimed, not newer work
-        // of a tab that came back meanwhile.
-        return () => {
-          const left = parseEnvelope(ctx.local.get(sourceKey), anyPayload, source);
-          if (!left || payloadHash(left.payload) !== gone.hash) return true;
-          return tryRemove(ctx.local, sourceKey);
-        };
+        return null;
       },
       sourceKept: () => ctx.local.get(sourceKey) !== null,
-      keptSourceWarning: 'the other tab’s copy could not be removed; it will not be offered again',
     },
     unchanged,
   );
@@ -594,17 +595,104 @@ export interface SweepFeature {
   codec: DraftCodec<unknown>;
 }
 
+/** A departed tab's valid draft, and what was decided about it. */
+interface DepartedDraft extends Candidate {
+  /** Restored somewhere or dismissed: its text is elsewhere, or was turned down. */
+  settled: boolean;
+  /** A claim on it is live: mid-transfer. */
+  claimed: boolean;
+  /** What removing it frees, in characters. */
+  size: number;
+}
+
 /**
- * Prune closed tabs' drafts, newest first (owner, 2026-11-26). For each
- * editor and workspace (the scratch editor, each saved document, Variant's
- * workbench), since that is what an offer is made for: when this tab holds a
- * valid draft of its own there, every closed tab's draft past the prune grace
- * goes; otherwise the newest closed draft stays and the older ones go. A
- * scratch draft never costs a saved document's unsaved edits, or the reverse. Only this tab's own records count as "a newer draft
- * exists" among live tabs, because another live tab's record could be cleared
- * by its owner at any moment and this tab might read it stale. A record
- * another tab is being offered right now (`protect`) is left alone, as are
- * corrupt or unknown records, which are never deleted.
+ * Every departed tab's draft that could be pruned: never this tab's own, one
+ * this tab is offering right now (`protect`), or a corrupt or unknown record,
+ * which is never deleted.
+ */
+function departedDrafts(
+  tx: CoordTx,
+  local: DraftStorage,
+  me: Me,
+  features: Partial<Record<DraftFeature, SweepFeature>>,
+  protect: ReadonlySet<string>,
+): DepartedDraft[] {
+  const departed = confirmedDepartures(tx, local);
+  const found: DepartedDraft[] = [];
+  for (const record of listRecords(local)) {
+    if (record.parts.tab === me.tab || protect.has(record.key)) continue;
+    const departure = departed.get(record.parts.tab);
+    const spec = features[record.parts.feature];
+    if (!departure || !spec) continue;
+    const raw = local.get(record.key);
+    const envelope = parseEnvelope(raw, spec.codec, record.parts);
+    if (!envelope || raw === null) continue;
+    const gone = asGone(tx.get(goneKey(record.key)));
+    const dismissal = asDismissal(tx.get(dismissedKey(record.key)));
+    found.push({
+      record,
+      departure,
+      savedAt: envelope.savedAt,
+      settled: gone?.phase === 'done' || dismissal?.about === departure.instance,
+      claimed: gone?.phase === 'claimed',
+      size: record.key.length + raw.length,
+    });
+  }
+  return found;
+}
+
+/** Remove a departed tab's draft, leaving a tombstone in case the removal does not take. */
+function prune(tx: CoordTx, local: DraftStorage, entry: DepartedDraft, now: number): boolean {
+  tx.put(goneKey(entry.record.key), {
+    phase: 'done',
+    reason: 'pruned',
+    srcInstance: entry.departure.instance,
+    at: now,
+  } satisfies GoneEntry);
+  return tryRemove(local, entry.record.key);
+}
+
+/**
+ * Tombstones and dismissals whose record is gone, decisions about a tab that
+ * came back, and departed tabs with nothing left to decide about.
+ */
+function housekeeping(tx: CoordTx, local: DraftStorage, now: number): void {
+  const present = new Set(listRecords(local).map((record) => record.key));
+  for (const key of tx.keys()) {
+    if (key.startsWith('dismissed:') && !present.has(key.slice('dismissed:'.length))) tx.del(key);
+  }
+  for (const key of tx.keys()) {
+    if (!key.startsWith('gone:')) continue;
+    const gone = asGone(tx.get(key));
+    if (!gone || gone.phase !== 'done') continue;
+    const source = key.slice('gone:'.length);
+    if (present.has(source)) {
+      // Restored elsewhere: hidden from offers while its tab stays away. A
+      // tab that came back owns it again (its registration clears this too).
+      const parts = parseRecordKey(source);
+      if (parts && !notReclaimed(tx, parts.tab, gone.srcInstance)) tx.del(key);
+      continue;
+    }
+    // The record is gone. The decision is kept a while longer: a claimant
+    // that stalled past its lease must still find what became of it.
+    if (now - gone.at > TOMBSTONE_KEEP_MS) tx.del(key);
+  }
+  for (const [tab, departure] of confirmedDepartures(tx, local)) {
+    if (now - departure.at < RELOAD_WINDOW_MS) continue;
+    const hasRecords = [...present].some((key) => parseRecordKey(key)?.tab === tab);
+    const hasClaims = tx
+      .keys()
+      .some((key) => key.startsWith('gone:') && parseRecordKey(key.slice(5))?.tab === tab);
+    if (hasRecords || hasClaims) continue;
+    if (tryRemove(local, leftKey(tab))) tx.del(tabEntryKey(tab));
+  }
+}
+
+/**
+ * Prune departed tabs' drafts once they are older than `KEEP_CLOSED_MS`
+ * (owner, 2026-12-12): a tab that only looks closed (discarded, or in a
+ * session the browser will restore) may come back for them until then. A
+ * draft mid-transfer is left for its claim to settle.
  */
 export async function sweep(
   ctx: ProtocolContext,
@@ -615,82 +703,44 @@ export async function sweep(
   return ctx.backend.run((tx) => {
     const now = ctx.now();
     reconcileClaims(tx, ctx.local, now);
-    const departed = confirmedDepartures(tx, ctx.local);
-    const records = listRecords(ctx.local);
     let pruned = 0;
-
-    for (const [feature, spec] of Object.entries(features) as [DraftFeature, SweepFeature][]) {
-      const byWorkspace = new Map<string, StoredRecord[]>();
-      for (const record of records) {
-        if (record.parts.feature !== feature) continue;
-        const group = byWorkspace.get(record.parts.workspace) ?? [];
-        group.push(record);
-        byWorkspace.set(record.parts.workspace, group);
-      }
-      for (const group of byWorkspace.values()) {
-        const own = group.filter(
-          (record) =>
-            record.parts.tab === me.tab &&
-            parseEnvelope(ctx.local.get(record.key), spec.codec, record.parts) !== null,
-        );
-        const closed = group
-          .map((record): Candidate | null => {
-            const departure = departed.get(record.parts.tab);
-            if (!departure || now - departure.at < OFFER_GRACE_MS) return null;
-            if (tx.get(goneKey(record.key)) !== undefined) return null;
-            const envelope = parseEnvelope(ctx.local.get(record.key), spec.codec, record.parts);
-            return envelope ? { record, departure, savedAt: envelope.savedAt } : null;
-          })
-          .filter((entry): entry is Candidate => entry !== null)
-          .sort(newestFirst);
-        const keep = own.length === 0 ? closed[0] : undefined;
-        for (const entry of closed) {
-          if (entry === keep || protect.has(entry.record.key)) continue;
-          if (now - entry.departure.at < PRUNE_GRACE_MS) continue;
-          tx.put(goneKey(entry.record.key), {
-            phase: 'done',
-            reason: 'pruned',
-            srcInstance: entry.departure.instance,
-            at: now,
-          } satisfies GoneEntry);
-          tryRemove(ctx.local, entry.record.key);
-          pruned += 1;
-        }
-      }
+    for (const entry of departedDrafts(tx, ctx.local, me, features, protect)) {
+      if (entry.claimed || now - entry.departure.at < KEEP_CLOSED_MS) continue;
+      prune(tx, ctx.local, entry, now);
+      pruned += 1;
     }
-
-    // Housekeeping: tombstones and dismissals whose record is gone, and
-    // departed tabs with nothing left to decide about.
-    const present = new Set(listRecords(ctx.local).map((record) => record.key));
-    for (const key of tx.keys()) {
-      if (key.startsWith('dismissed:') && !present.has(key.slice('dismissed:'.length))) tx.del(key);
-    }
-    for (const key of tx.keys()) {
-      if (!key.startsWith('gone:')) continue;
-      const gone = asGone(tx.get(key));
-      const source = key.slice('gone:'.length);
-      if (!gone || gone.phase !== 'done') continue;
-      if (present.has(source)) {
-        const parts = parseRecordKey(source);
-        if (parts && notReclaimed(tx, parts.tab, gone.srcInstance) && tryRemove(ctx.local, source))
-          present.delete(source);
-        continue;
-      }
-      // The record is gone. The decision is kept a while longer: a claimant
-      // that stalled past its lease, whose transfer another tab completed,
-      // must still find it marked done (not lost) and keep its copy.
-      if (now - gone.at > PRUNE_GRACE_MS) tx.del(key);
-    }
-    for (const [tab, departure] of departed) {
-      if (now - departure.at < OFFER_GRACE_MS) continue;
-      const hasRecords = [...present].some((key) => parseRecordKey(key)?.tab === tab);
-      const hasClaims = tx
-        .keys()
-        .some((key) => key.startsWith('gone:') && parseRecordKey(key.slice(5))?.tab === tab);
-      if (hasRecords || hasClaims) continue;
-      if (tryRemove(ctx.local, leftKey(tab))) tx.del(tabEntryKey(tab));
-    }
+    housekeeping(tx, ctx.local, now);
     return pruned;
+  });
+}
+
+/**
+ * Browser storage is full and this tab needs about `need` more characters to
+ * keep what is on screen: free them from departed tabs' drafts, whatever
+ * their age (owner, 2026-12-12). Settled ones go first (restored somewhere,
+ * or dismissed), then the rest, oldest departure first within each. The same
+ * drafts are spared as by the sweep, and one mid-transfer. Returns the
+ * characters freed: 0 when nothing could go.
+ */
+export async function makeRoom(
+  ctx: ProtocolContext,
+  me: Me,
+  features: Partial<Record<DraftFeature, SweepFeature>>,
+  need: number,
+  protect: ReadonlySet<string> = new Set(),
+): Promise<number> {
+  return ctx.backend.run((tx) => {
+    const now = ctx.now();
+    reconcileClaims(tx, ctx.local, now);
+    const order = departedDrafts(tx, ctx.local, me, features, protect)
+      .filter((entry) => !entry.claimed)
+      .sort((a, b) => Number(b.settled) - Number(a.settled) || newestFirst(b, a));
+    let freed = 0;
+    for (const entry of order) {
+      if (freed >= need) break;
+      if (prune(tx, ctx.local, entry, now)) freed += entry.size;
+    }
+    return freed;
   });
 }
 

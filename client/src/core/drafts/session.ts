@@ -2,14 +2,7 @@ import { log } from '../log';
 import type { CoordBackend } from './coordinator';
 import { TabIdentity, CHANNEL_NAME, type ChannelLike, type IdentityEvent } from './identity';
 import type { Me, ProtocolContext, SweepFeature } from './protocol';
-import {
-  LEFT_PREFIX,
-  PRUNE_GRACE_MS,
-  departureValue,
-  leftKey,
-  randomId,
-  type DraftFeature,
-} from './basics';
+import { departureValue, leftKey, randomId, type DraftFeature } from './basics';
 import {
   browserLocalStorage,
   browserSessionStorage,
@@ -20,8 +13,8 @@ import {
 /**
  * One tab's draft session (PLAN-43): its identity, its page lifetime in the
  * IndexedDB registry, the flushes that run when the page is hidden or left,
- * the departure marker written last when it is left for good, and the sweep
- * that prunes closed tabs' drafts.
+ * the departure marker written last when it is left, the sweep that prunes
+ * old drafts of departed tabs, and the room it makes when storage is full.
  */
 
 export interface SessionDeps {
@@ -60,9 +53,6 @@ export class DraftSession {
   private registeredAs: Me | null = null;
   /** The debounced sweep shortly after a change. */
   private soonTimer: unknown = null;
-  /** Sweeps due later (a departed tab's prune grace), earliest armed; none cancels another. */
-  private pruneTimer: unknown = null;
-  private pruneDue: number[] = [];
   private warned = new Set<string>();
   private detach: () => void = () => undefined;
 
@@ -86,11 +76,6 @@ export class DraftSession {
       // may have taken the id meanwhile, so ask again.
       if ((event as PageTransitionEvent).persisted) this.identity.resume();
     };
-    const onStorage = (event: Event) => {
-      const { key, newValue } = event as StorageEvent;
-      // Another tab left: once its draft can be pruned, look again.
-      if (key?.startsWith(LEFT_PREFIX) && newValue) this.requestSweep(PRUNE_GRACE_MS + 1_000);
-    };
     // Frozen, discarded-and-restored or busy past the handshake, this tab may
     // have missed a duplicate's question and both now hold one id: ask again
     // on waking. A twin that kept it answers, and this tab takes a new one.
@@ -105,14 +90,12 @@ export class DraftSession {
     const { target, doc } = this.deps;
     target?.addEventListener('pagehide', onPageHide);
     target?.addEventListener('pageshow', onPageShow);
-    target?.addEventListener('storage', onStorage);
     doc?.addEventListener('visibilitychange', onVisibility);
     // Chrome's Page Lifecycle: a frozen tab thawing.
     doc?.addEventListener('resume', recheckIdentity);
     this.detach = () => {
       target?.removeEventListener('pagehide', onPageHide);
       target?.removeEventListener('pageshow', onPageShow);
-      target?.removeEventListener('storage', onStorage);
       doc?.removeEventListener('visibilitychange', onVisibility);
       doc?.removeEventListener('resume', recheckIdentity);
     };
@@ -123,10 +106,7 @@ export class DraftSession {
     this.detach();
     this.detach = () => undefined;
     if (this.soonTimer !== null) this.deps.clearTimer(this.soonTimer);
-    if (this.pruneTimer !== null) this.deps.clearTimer(this.pruneTimer);
     this.soonTimer = null;
-    this.pruneTimer = null;
-    this.pruneDue = [];
     this.identity.close();
   }
 
@@ -191,43 +171,16 @@ export class DraftSession {
   }
 
   /**
-   * Sweep after `delayMs`. A short request is a debounce (shortly after the
-   * last change); a longer one (a departed tab's prune grace) is kept until it
-   * has run, whatever is requested meanwhile, so neither kind cancels the other.
+   * Sweep shortly after the last request. Departed tabs' drafts are kept for
+   * days (`KEEP_CLOSED_MS`), so a sweep when a page starts and after its
+   * first draft is often enough; nothing waits on another tab leaving.
    */
-  requestSweep(delayMs = SWEEP_DEBOUNCE_MS): void {
-    if (delayMs <= SWEEP_DEBOUNCE_MS) {
-      if (this.soonTimer !== null) this.deps.clearTimer(this.soonTimer);
-      this.soonTimer = this.deps.setTimer(() => {
-        this.soonTimer = null;
-        void this.sweepNow();
-      }, delayMs);
-      return;
-    }
-    const due = this.deps.now() + delayMs;
-    // Departures moments apart share one sweep, at the later of their times:
-    // run at the earlier one, the later departure would not be prunable yet.
-    const near = this.pruneDue.findIndex((at) => Math.abs(at - due) < SWEEP_DEBOUNCE_MS);
-    if (near === -1) this.pruneDue.push(due);
-    else this.pruneDue[near] = Math.max(this.pruneDue[near] ?? due, due);
-    this.armPrune();
-  }
-
-  private armPrune(): void {
-    if (this.pruneTimer !== null) this.deps.clearTimer(this.pruneTimer);
-    this.pruneTimer = null;
-    if (this.pruneDue.length === 0) return;
-    const next = Math.min(...this.pruneDue);
-    this.pruneTimer = this.deps.setTimer(
-      () => {
-        this.pruneTimer = null;
-        const now = this.deps.now();
-        this.pruneDue = this.pruneDue.filter((at) => at > now);
-        void this.sweepNow();
-        this.armPrune();
-      },
-      Math.max(0, next - this.deps.now()),
-    );
+  requestSweep(): void {
+    if (this.soonTimer !== null) this.deps.clearTimer(this.soonTimer);
+    this.soonTimer = this.deps.setTimer(() => {
+      this.soonTimer = null;
+      void this.sweepNow();
+    }, SWEEP_DEBOUNCE_MS);
   }
 
   async sweepNow(): Promise<number> {
@@ -240,7 +193,39 @@ export class DraftSession {
     } catch (error) {
       this.warnOnce(
         'sweep',
-        `drafts: pruning closed tabs' drafts failed (${storageErrorReason(error)})`,
+        `drafts: pruning departed tabs' drafts failed (${storageErrorReason(error)})`,
+      );
+      return 0;
+    }
+  }
+
+  /**
+   * Browser storage is full: free about `need` characters from departed
+   * tabs' drafts, oldest first, so this tab can keep what is on screen.
+   * Resolves to what was freed, 0 when nothing could go.
+   */
+  async makeRoom(need: number): Promise<number> {
+    const ctx = await this.coordinated();
+    const me = this.me();
+    if (!ctx || !me) return 0;
+    try {
+      const { makeRoom } = await import('./protocol');
+      const freed = await makeRoom(
+        ctx,
+        me,
+        this.sweepFeatures,
+        need,
+        new Set(this.protectedKeys.keys()),
+      );
+      if (freed > 0)
+        log.warn('drafts: browser storage was full; removed older drafts of departed tabs', {
+          module: 'drafts',
+        });
+      return freed;
+    } catch (error) {
+      this.warnOnce(
+        'room',
+        `drafts: could not make room in browser storage (${storageErrorReason(error)})`,
       );
       return 0;
     }
@@ -350,7 +335,7 @@ export class DraftSession {
     try {
       this.deps.local.set(leftKey(me.tab), departureValue(me.instance, this.deps.now()));
     } catch (error) {
-      // Without a marker this tab is never known closed: its drafts stay put.
+      // Without a marker this tab never counts as departed: its drafts stay put.
       this.warnOnce(
         'departure',
         `drafts: could not record this tab leaving (${storageErrorReason(error)})`,

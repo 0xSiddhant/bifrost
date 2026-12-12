@@ -58,10 +58,20 @@ export function memoryStorage(initial: Record<string, string> = {}): DraftStorag
   return area;
 }
 
+/** The reason `storageErrorReason` gives for a full quota. */
+export const STORAGE_FULL = 'browser storage is full';
+
+/** The browser refused a write because its storage for this site is full. */
+export function isStorageFull(error: unknown): boolean {
+  return (
+    error instanceof DOMException && (error.name === 'QuotaExceededError' || error.code === 22)
+  );
+}
+
 /** A short, loggable reason for a storage failure, never the stored value. */
 export function storageErrorReason(error: unknown): string {
   if (error instanceof DOMException) {
-    if (error.name === 'QuotaExceededError' || error.code === 22) return 'browser storage is full';
+    if (isStorageFull(error)) return STORAGE_FULL;
     if (error.name === 'SecurityError') return 'browser storage is blocked';
     return error.name;
   }

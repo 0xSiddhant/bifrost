@@ -11,7 +11,7 @@ import {
 } from './draftCache';
 import { memoryBackend } from './drafts/coordinator';
 import { legacyTextParse, textDraftCodec, type TextDraft } from './drafts/documents';
-import { OFFER_GRACE_MS, registerLifetime, writeDeparture } from './drafts/protocol';
+import { RELOAD_WINDOW_MS, registerLifetime, writeDeparture } from './drafts/protocol';
 import { SCRATCH, makeEnvelope, recordKey } from './drafts/records';
 import { browserLocalStorage } from './drafts/storage';
 import { installTestSession, uninstallTestSession } from './drafts/testing';
@@ -199,6 +199,34 @@ describe('useWorkspaceDraft (PLAN-43)', () => {
     expect(api.writeError).toBeNull();
     expect(stored()).toBe('fits now');
   });
+
+  it('makes room when storage is full: a departed tab’s draft goes, what is on screen stays', async () => {
+    vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const ctx = await draftSession().coordinated();
+    if (!ctx) throw new Error('no coordination');
+    const gone = { tab: 'tab-gone', instance: 'g1' };
+    await registerLifetime(ctx, gone);
+    putOther(gone.tab, 'an old draft of a closed tab');
+    writeDeparture(ctx.local, gone, Date.now());
+    const theirs = recordKey('runestone', gone.tab, SCRATCH);
+    const realSet = Storage.prototype.setItem;
+    // Full until the departed tab's draft is gone.
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === recordKey('runestone', tab, SCRATCH) && localStorage.getItem(theirs) !== null)
+        throw new DOMException('full', 'QuotaExceededError');
+      realSet.call(this, key, value);
+    });
+    await render({ text: 'what I am typing' });
+    await settle();
+    for (let i = 0; i < 10; i += 1) await act(async () => Promise.resolve());
+    expect(localStorage.getItem(theirs)).toBeNull();
+    expect(stored()).toBe('what I am typing');
+    expect(api.writeError).toBeNull();
+  });
 });
 
 describe('useDraftOffer (PLAN-43)', () => {
@@ -239,7 +267,8 @@ describe('useDraftOffer (PLAN-43)', () => {
     for (let i = 0; i < 5; i += 1) await act(async () => Promise.resolve());
   };
 
-  const closedTab = async (text: string) => {
+  /** A tab that left `ago` ms ago with a draft; past the reload window by default. */
+  const closedTab = async (text: string, ago = RELOAD_WINDOW_MS) => {
     const ctx = { local: browserLocalStorage(), backend, now: () => Date.now() };
     const other = { tab: 'tab-closed', instance: 'x1' };
     await registerLifetime(ctx, other);
@@ -253,8 +282,11 @@ describe('useDraftOffer (PLAN-43)', () => {
         ),
       ),
     );
-    writeDeparture(ctx.local, other, Date.now() - OFFER_GRACE_MS);
+    writeDeparture(ctx.local, other, Date.now() - ago);
     return recordKey('runestone', other.tab, SCRATCH);
+  };
+  const flush = async () => {
+    for (let i = 0; i < 5; i += 1) await act(async () => Promise.resolve());
   };
 
   beforeEach(() => {
@@ -273,7 +305,7 @@ describe('useDraftOffer (PLAN-43)', () => {
     uninstallTestSession();
   });
 
-  it('offers a closed tab’s draft and moves it here on Restore', async () => {
+  it('offers a departed tab’s draft and copies it here on Restore, leaving it with its tab', async () => {
     const source = await closedTab('left in a closed tab');
     await render();
     expect(offers.offer).toMatchObject({ kind: 'tab', payload: { text: 'left in a closed tab' } });
@@ -282,8 +314,49 @@ describe('useDraftOffer (PLAN-43)', () => {
       restored = await offers.accept();
     });
     expect(restored).toMatchObject({ text: 'left in a closed tab' });
-    expect(localStorage.getItem(source)).toBeNull();
+    // Kept for its tab, which may only have been discarded, and offered to nobody else.
+    expect(localStorage.getItem(source)).toContain('left in a closed tab');
     expect(offers.offer).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render();
+    expect(offers.offer).toBeNull();
+  });
+
+  it('offers a tab that just left at once, and withdraws it when that tab comes back', async () => {
+    vi.useFakeTimers();
+    try {
+      await closedTab('mid-reload', 0);
+      await render();
+      expect(offers.offer).toMatchObject({ payload: { text: 'mid-reload' } });
+      // It was reloading: its new page registers a new lifetime.
+      const ctx = { local: browserLocalStorage(), backend, now: () => Date.now() };
+      await registerLifetime(ctx, { tab: 'tab-closed', instance: 'x2' });
+      await act(async () => {
+        vi.advanceTimersByTime(RELOAD_WINDOW_MS + 100);
+      });
+      await flush();
+      expect(offers.offer).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps offering a tab that just left once the reload window is over', async () => {
+    vi.useFakeTimers();
+    try {
+      await closedTab('really closed', 0);
+      await render();
+      const first = offers.offer;
+      await act(async () => {
+        vi.advanceTimersByTime(RELOAD_WINDOW_MS + 100);
+      });
+      await flush();
+      expect(offers.offer).toMatchObject({ payload: { text: 'really closed' } });
+      expect(offers.offer?.savedAt).toBe(first?.savedAt);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not offer a dismissed draft again after a reload, and leaves it where it is', async () => {

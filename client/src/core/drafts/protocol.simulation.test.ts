@@ -3,9 +3,9 @@ import { memoryBackend } from './coordinator';
 import { legacyTextParse, textDraftCodec, type TextDraft } from './documents';
 import {
   CLAIM_LEASE_MS,
-  OFFER_GRACE_MS,
-  PRUNE_GRACE_MS,
+  KEEP_CLOSED_MS,
   LEGACY_KEYS,
+  RELOAD_WINDOW_MS,
   type AcceptResult,
   acceptLegacy,
   acceptOffer,
@@ -13,6 +13,7 @@ import {
   dismissOffer,
   findLegacy,
   findOffer,
+  makeRoom,
   registerLifetime,
   sweep,
   writeDeparture,
@@ -32,17 +33,20 @@ import { memoryStorage, type DraftStorage } from './storage';
  * and commits fail) and checks, after every step, what must always hold:
  *
  * 1. No draft is lost: a draft's text disappears only when its own tab clears
- *    or overwrites it, or when a sweep prunes it while a newer draft remains in
- *    the same workspace (newest wins, owner 2026-11-26).
+ *    or overwrites it, or when a departed tab's draft is pruned: by a sweep
+ *    once the tab has been gone `KEEP_CLOSED_MS`, or to make room when
+ *    browser storage is full (owner, 2026-12-12).
  * 2. A restore is never visible twice: after it, the restored text is in
  *    exactly one record no tombstone hides.
  * 3. A restore never changes the claimant's own record for the workspace.
- * 4. No step changes a record of a tab that is open, other than that tab's
- *    own steps.
+ * 4. No step changes another tab's records, open or departed, other than the
+ *    pruning in 1: a tab that comes back, however late, finds what it left
+ *    (Chrome discards background tabs with the same `pagehide` a close
+ *    fires, 2026-12-12).
  * 5. A restore attempt, whatever its outcome, never destroys the draft it was
- *    offered: it ends up here, or stays where it was. The same holds for the
- *    draft an older build left in its single slot, until a newer value
- *    replaces it there.
+ *    offered: it stays where it was, and a successful one is here too. The
+ *    same holds for the draft an older build left in its single slot, until
+ *    a newer value replaces it there.
  * 6. Work the claimant does while its restore runs (its mirror writes, or the
  *    buffer on screen changes before the mirror has) is never replaced: the
  *    restore stands down, and its record keeps what was written. That holds
@@ -102,6 +106,8 @@ interface Tab {
   tab: string;
   instance: string;
   open: boolean;
+  /** When it last left, while it is away. */
+  leftAt: number | null;
 }
 
 async function simulate(seed: number): Promise<void> {
@@ -110,7 +116,7 @@ async function simulate(seed: number): Promise<void> {
   const local = faultyStorage();
   const backend = memoryBackend();
   const ctx: ProtocolContext = { local, backend, now: () => clock };
-  const tabs: Tab[] = TABS.map((tab) => ({ tab, instance: `${tab}-1`, open: true }));
+  const tabs: Tab[] = TABS.map((tab) => ({ tab, instance: `${tab}-1`, open: true, leftAt: null }));
   let lifetimes = 1;
   let written = 0;
   const steps: string[] = [];
@@ -302,14 +308,19 @@ async function simulate(seed: number): Promise<void> {
     return did;
   };
 
-  /** Closed tabs that came back during this step: their records changed while closed. */
-  const cameBack = new Set<Tab>();
-  /** A closed tab comes back: a new page lifetime. */
+  /** Tabs whose own steps ran in this step, besides the actor's. */
+  const acted = new Set<Tab>();
+  /** A departed tab comes back: a new page lifetime. */
   const comeBack = async (tab: Tab) => {
     tab.instance = `${tab.tab}-${(lifetimes += 1)}`;
     tab.open = true;
-    cameBack.add(tab);
+    tab.leftAt = null;
     await registerLifetime(ctx, me(tab));
+  };
+  const leave = (tab: Tab) => {
+    writeDeparture(local, me(tab), clock);
+    tab.open = false;
+    tab.leftAt = clock;
   };
 
   /**
@@ -351,10 +362,13 @@ async function simulate(seed: number): Promise<void> {
   };
 
   for (let step = 0; step < STEPS; step += 1) {
-    cameBack.clear();
+    acted.clear();
     const actor = random.pick(tabs);
     const workspace = random.pick(WORKSPACES);
     const before = records();
+    // When each tab left, if it was away as the step began: a tab may come
+    // back during the step, after a sweep pruned what it had left long ago.
+    const leftBefore = new Map(tabs.map((tab) => [tab, tab.open ? null : tab.leftAt]));
     const choice = random.int(15);
     let label = '';
 
@@ -369,14 +383,18 @@ async function simulate(seed: number): Promise<void> {
         if (text !== null) required.delete(text);
       } else if (choice === 4 && actor.open) {
         label = `${actor.tab} closes`;
-        writeDeparture(local, me(actor), clock);
-        actor.open = false;
+        leave(actor);
       } else if (choice === 5 && !actor.open) {
         label = `${actor.tab} comes back`;
         await comeBack(actor);
-        cameBack.delete(actor);
       } else if (choice === 6) {
-        const pick = random.pick([1_000, OFFER_GRACE_MS, CLAIM_LEASE_MS + 1, PRUNE_GRACE_MS + 1]);
+        const pick = random.pick([
+          1_000,
+          RELOAD_WINDOW_MS,
+          CLAIM_LEASE_MS + 1,
+          KEEP_CLOSED_MS / 2,
+          KEEP_CLOSED_MS + 1,
+        ]);
         label = `time passes ${pick} ms`;
         clock += pick;
       } else if (choice === 7 && actor.open) {
@@ -416,13 +434,19 @@ async function simulate(seed: number): Promise<void> {
       } else if (choice === 9 && actor.open) {
         label = await stalledRestore(actor, workspace);
       } else if (choice === 10 && actor.open) {
-        if (random.chance(0.5)) {
+        const what = random.int(3);
+        if (what === 0) {
           label = `${actor.tab} dismisses the ${workspace} offer`;
           const found = await findOffer(ctx, me(actor), FEATURE, workspace, textDraftCodec, worth);
           if (found.offer) await dismissOffer(ctx, found.offer.key, found.offer.srcInstance);
-        } else {
+        } else if (what === 1) {
           label = `${actor.tab} sweeps`;
           await sweep(ctx, me(actor), features);
+        } else {
+          // Browser storage is full: this tab needs a little, or everything.
+          const need = random.pick([1, 10 ** 9]);
+          label = `${actor.tab} makes room for ${need}`;
+          await makeRoom(ctx, me(actor), features, need);
         }
       } else if (choice === 11) {
         // A tab still on the build before PLAN-43 writes its single slot.
@@ -460,13 +484,11 @@ async function simulate(seed: number): Promise<void> {
           for (const tab of [source, helper]) {
             if (tab.open) continue;
             await comeBack(tab);
-            // Coming back changes none of its records.
-            cameBack.delete(tab);
           }
+          acted.add(source);
           write(source, workspace);
-          writeDeparture(local, me(source), clock);
-          source.open = false;
-          clock += OFFER_GRACE_MS;
+          leave(source);
+          clock += RELOAD_WINDOW_MS;
           label = `${source.tab} writes ${workspace} and closes; ${await stalledRestore(actor, workspace)}`;
         }
       } else {
@@ -482,12 +504,23 @@ async function simulate(seed: number): Promise<void> {
     steps.push(label);
 
     const after = records();
-    // Invariant 4: nobody else changed an open tab's records.
+    // Invariant 4: nobody else changed a tab's records, open or departed,
+    // except to prune a departed tab's: a sweep once it has been gone the
+    // keep period, or making room.
+    const sweeps = label.includes('sweeps');
+    const makesRoom = label.includes('makes room');
     for (const tab of tabs) {
-      if (tab === actor || !tab.open || cameBack.has(tab)) continue;
+      if (tab === actor || acted.has(tab)) continue;
       for (const [key, text] of before) {
         if (parseRecordKey(key)?.tab !== tab.tab) continue;
-        if (after.get(key) !== text) fail(`${label} changed open ${tab.tab}'s ${key} ("${text}")`);
+        const now = after.get(key);
+        if (now === text) continue;
+        const leftAt = leftBefore.get(tab) ?? null;
+        const away = leftAt !== null;
+        const pruned =
+          now === undefined && away && (makesRoom || (sweeps && clock - leftAt >= KEEP_CLOSED_MS));
+        if (!pruned)
+          fail(`${label} changed ${away ? 'departed' : 'open'} ${tab.tab}'s ${key} ("${text}")`);
       }
     }
     // Invariant 5, for the old build's drafts: in its slot, or taken into a record.
@@ -496,19 +529,12 @@ async function simulate(seed: number): Promise<void> {
       if (slot !== text && ![...after.values()].includes(text))
         fail(`the old build's "${text}" was lost by: ${label}`);
     }
-    // Invariant 1: every required text is somewhere. Only a sweep prunes,
-    // and only while a newer draft remains in that workspace.
+    // Invariant 1: every required text is somewhere, unless pruned (which
+    // invariant 4 has just checked was allowed).
     const present = new Set(after.values());
-    const swept = label.includes('sweeps');
     for (const [text, workspace] of [...required]) {
       if (present.has(text)) continue;
-      if (!swept) fail(`"${text}" (${workspace}) was lost by: ${label}`);
-      const remaining = [...after.keys()].filter(
-        (key) => parseRecordKey(key)?.workspace === workspace,
-      );
-      if (remaining.length === 0)
-        fail(`"${text}" (${workspace}) is gone and nothing newer remains there`);
-      // Pruned in favour of a newer draft: no longer required.
+      if (!sweeps && !makesRoom) fail(`"${text}" (${workspace}) was lost by: ${label}`);
       required.delete(text);
     }
   }

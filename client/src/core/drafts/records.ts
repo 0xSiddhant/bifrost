@@ -13,10 +13,11 @@
 import { RECORD_PREFIX, encodeKeyPart, type Departure, type DraftFeature } from './basics';
 
 export {
+  KEEP_CLOSED_MS,
   LEFT_PREFIX,
-  OFFER_GRACE_MS,
-  PRUNE_GRACE_MS,
   RECORD_PREFIX,
+  RELOAD_WINDOW_MS,
+  TOMBSTONE_KEEP_MS,
   departureValue,
   leftKey,
   randomId,
