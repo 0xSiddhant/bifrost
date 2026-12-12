@@ -7,6 +7,7 @@ import {
   LEGACY_KEYS,
   RELOAD_WINDOW_MS,
   type AcceptResult,
+  type MakeRoom,
   acceptLegacy,
   acceptOffer,
   dismissLegacy,
@@ -177,13 +178,21 @@ async function simulate(seed: number): Promise<void> {
     tab: Tab,
     workspace: string,
     accept: (key: string) => Promise<void> = async () => undefined,
+    room?: MakeRoom,
   ) => {
     const found = await findOffer(ctx, me(tab), FEATURE, workspace, textDraftCodec, worth);
     if (!found.offer) return;
     const ownBefore = ownText(tab, workspace);
     const offered = found.offer.envelope.payload.text;
     await accept(found.offer.key);
-    const result = await acceptOffer(ctx, me(tab), found.offer.key, textDraftCodec);
+    const result = await acceptOffer(
+      ctx,
+      me(tab),
+      found.offer.key,
+      textDraftCodec,
+      () => true,
+      room,
+    );
     const ownAfter = ownText(tab, workspace);
     if (![...records().values()].includes(offered))
       fail(`a ${result.status} restore by ${tab.tab} destroyed the offered "${offered}"`);
@@ -398,12 +407,22 @@ async function simulate(seed: number): Promise<void> {
         label = `time passes ${pick} ms`;
         clock += pick;
       } else if (choice === 7 && actor.open) {
-        const fault = random.int(4);
-        label = `${actor.tab} restores ${workspace}${['', ' (copy refused)', ' (commit fails)', ''][fault]}`;
-        if (fault === 1) local.failKey = recordKey(FEATURE, actor.tab, workspace);
+        const fault = random.int(5);
+        label = `${actor.tab} restores ${workspace}${['', ' (copy refused)', ' (commit fails)', '', ' (copy refused until it makes room)'][fault]}`;
+        if (fault === 1 || fault === 4) local.failKey = recordKey(FEATURE, actor.tab, workspace);
         if (fault === 2) backend.failNext = 1 + random.int(2);
+        // Storage is full for the copy until room-making frees something,
+        // which may be any departed tab's draft but the one being restored.
+        const room: MakeRoom | undefined =
+          fault === 4
+            ? async (need) => {
+                const freed = await makeRoom(ctx, me(actor), features, need);
+                if (freed > 0) local.failKey = null;
+                return freed;
+              }
+            : undefined;
         try {
-          await restore(actor, workspace);
+          await restore(actor, workspace, undefined, room);
         } finally {
           local.failKey = null;
           backend.failNext = 0;

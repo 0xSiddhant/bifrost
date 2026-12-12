@@ -20,7 +20,7 @@ import {
   type DraftFeature,
 } from './drafts/records';
 import { draftSession } from './drafts/session';
-import { STORAGE_FULL, isStorageFull, roomNeeded, storageErrorReason } from './drafts/storage';
+import { isStorageFull, roomNeeded, storageErrorReason } from './drafts/storage';
 
 /**
  * Keeps an Ollivanders editor's unsaved work in this browser, per tab
@@ -219,7 +219,11 @@ export function useWorkspaceDraft<P>({
       // Full: kept by the session, for every editor in this tab, and written
       // once departed tabs' oldest drafts have made room.
       if (raw !== null && isStorageFull(error))
-        session.writeWhenRoom(key, value, roomNeeded(session.local, key, raw), envelope, written);
+        session.writeWhenRoom(
+          key,
+          { payload: value, envelope, written },
+          roomNeeded(session.local, key, raw),
+        );
     }
   };
 
@@ -492,7 +496,9 @@ export function useDraftOffer<P>({
     // Compared by content, so a re-render that rebuilds an equal buffer is
     // not mistaken for an edit.
     const before = JSON.stringify(onScreen.current);
-    const unchanged = () => JSON.stringify(onScreen.current) === before;
+    // Kept from this tab's sweep and room-making until the restore is over,
+    // whatever becomes of the offer on screen (Codex on #141).
+    const unprotect = offer.key ? session.protect(offer.key) : () => undefined;
     try {
       const ctx = await session.coordinated();
       const me = session.me();
@@ -500,24 +506,27 @@ export function useDraftOffer<P>({
         setError('This browser cannot hand drafts between tabs right now.');
         return null;
       }
-      const attempt = (): Promise<AcceptResult<P>> =>
+      // A write of this tab's own still waiting for room there is newer work
+      // too, and the restore stands down for it.
+      const mine = recordKey(feature, me.tab, offer.workspace);
+      const unchanged = () =>
+        JSON.stringify(onScreen.current) === before && session.unwrittenFor(mine) === undefined;
+      // Full: room is made while the draft is claimed, so nothing takes it.
+      const room = (need: number) => session.makeRoom(need);
+      const result: AcceptResult<P> =
         offer.kind === 'tab' && offer.key
-          ? acceptOffer(ctx, me, offer.key, spec.current.codec, unchanged)
+          ? await acceptOffer(ctx, me, offer.key, spec.current.codec, unchanged, room)
           : spec.current.legacy
-            ? acceptLegacy(ctx, me, feature, offer.workspace, spec.current.legacy, unchanged)
-            : Promise.resolve({ status: 'gone' });
-      let result = await attempt();
-      // Full: departed tabs' oldest drafts make way for the one asked for, a
-      // round at a time until it fits or nothing more can go (never the one
-      // on offer, which is protected while shown). This tab holds no record
-      // for the workspace yet, so the whole draft is what it needs.
-      const need = JSON.stringify(offer.payload).length;
-      while (
-        result.status === 'failed' &&
-        result.reason === STORAGE_FULL &&
-        (await session.makeRoom(need)) > 0
-      )
-        result = await attempt();
+            ? await acceptLegacy(
+                ctx,
+                me,
+                feature,
+                offer.workspace,
+                spec.current.legacy,
+                unchanged,
+                room,
+              )
+            : { status: 'gone' };
       if (result.status === 'ok') {
         if (result.warning)
           log.warn(`drafts: ${feature} restore: ${result.warning}`, { module: 'drafts' });
@@ -546,6 +555,7 @@ export function useDraftOffer<P>({
       setError(`The draft could not be restored: ${result.reason}. It is still kept.`);
       return null;
     } finally {
+      unprotect();
       busyRef.current = false;
       setBusy(false);
     }

@@ -507,6 +507,48 @@ describe('draft protocol (PLAN-43)', () => {
       expect((await offerFor(C)).offer?.key).toBe(key);
     });
 
+    it('makes room while holding its claim, so no room-making takes the draft (Codex on #141)', async () => {
+      const key = recordKey('runestone', B.tab, SCRATCH);
+      const dest = recordKey('runestone', A.tab, SCRATCH);
+      await registerLifetime(ctx, D);
+      put(D, 'older, can go');
+      writeDeparture(local, D, clock - 1000);
+      const realSet = local.set;
+      local.set = (k, v) => {
+        if (k === dest && read(D) !== null) throw new DOMException('full', 'QuotaExceededError');
+        realSet(k, v);
+      };
+      const claims: unknown[] = [];
+      const room = async (need: number) => {
+        claims.push(backend.entries.get(`gone:${key}`));
+        return makeRoom(ctx, A, runestone, need);
+      };
+      const result = await acceptOffer(ctx, A, key, textDraftCodec, () => true, room);
+      local.set = realSet;
+      expect(result).toMatchObject({ status: 'ok', payload: { text: 'closed work' } });
+      expect(claims).toEqual([expect.objectContaining({ phase: 'claimed' })]);
+      expect(read(D)).toBeNull();
+      expect([textOf(A), textOf(B)]).toEqual(['closed work', 'closed work']);
+    });
+
+    it('keeps the draft, and offers it again, when no room can be made', async () => {
+      const key = recordKey('runestone', B.tab, SCRATCH);
+      const dest = recordKey('runestone', A.tab, SCRATCH);
+      const realSet = local.set;
+      local.set = (k, v) => {
+        if (k === dest) throw new DOMException('full', 'QuotaExceededError');
+        realSet(k, v);
+      };
+      const room = (need: number) => makeRoom(ctx, A, runestone, need);
+      expect(await acceptOffer(ctx, A, key, textDraftCodec, () => true, room)).toEqual({
+        status: 'failed',
+        reason: 'browser storage is full',
+      });
+      local.set = realSet;
+      expect(textOf(B)).toBe('closed work');
+      expect((await offerFor(C)).offer?.key).toBe(key);
+    });
+
     it('fails, touching nothing, when the claim cannot commit', async () => {
       backend.failNext = 1;
       const key = recordKey('runestone', B.tab, SCRATCH);
@@ -673,6 +715,28 @@ describe('draft protocol (PLAN-43)', () => {
       expect(await makeRoom(ctx, A, runestone, 10 ** 9)).toBe(sizeD);
       expect(await makeRoom(ctx, A, runestone, 10 ** 9)).toBe(0);
       expect(textOf(A)).toBe('restored here');
+    });
+
+    it('frees drafts no tab can be offered before the newest per editor and workspace (Codex on #141)', async () => {
+      await registerLifetime(ctx, D);
+      put(B, 'oldest, but the newest for doc:1', 'doc:1');
+      leave(B);
+      clock += 1000;
+      put(C, 'older than the newest for scratch');
+      leave(C);
+      clock += 1000;
+      put(D, 'the newest for scratch');
+      leave(D);
+      expect(await makeRoom(ctx, A, runestone, 1)).toBeGreaterThan(0);
+      expect([textOf(B, 'doc:1'), read(C), textOf(D)]).toEqual([
+        'oldest, but the newest for doc:1',
+        null,
+        'the newest for scratch',
+      ]);
+      // Then the oldest of the rest.
+      await makeRoom(ctx, A, runestone, 1);
+      expect(read(B, 'doc:1')).toBeNull();
+      expect(textOf(D)).toBe('the newest for scratch');
     });
 
     it('never frees this tab’s own, an open tab’s, one on offer or one mid-transfer', async () => {

@@ -459,6 +459,7 @@ describe('useDraftOffer (PLAN-43)', () => {
     await act(async () => root.unmount());
     container.remove();
     uninstallTestSession();
+    vi.restoreAllMocks();
   });
 
   it('offers a departed tab’s draft and copies it here on Restore, leaving it with its tab', async () => {
@@ -657,5 +658,75 @@ describe('useDraftOffer (PLAN-43)', () => {
     });
     expect(offers.offer).toBeNull();
     expect(offers.error).toMatch(/no longer available/);
+  });
+
+  it('never lets making room take the draft being restored, after the page moved on too (Codex on #141)', async () => {
+    vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const session = draftSession();
+    session.registerFeature('runestone', {
+      codec: textDraftCodec as (raw: unknown) => unknown,
+    });
+    const source = await closedTab('the only copy');
+    await render();
+    const dest = recordKey('runestone', session.me()?.tab ?? '', SCRATCH);
+    // Full for this tab's copy, however much room is made.
+    const realSet = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === dest) throw new DOMException('full', 'QuotaExceededError');
+      realSet.call(this, key, value);
+    });
+    let release: () => void = () => undefined;
+    const made = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const makeRoom = session.makeRoom.bind(session);
+    vi.spyOn(session, 'makeRoom').mockImplementation(async (need) => {
+      await made;
+      return makeRoom(need);
+    });
+    let pending: Promise<TextDraft | null> = Promise.resolve(null);
+    await act(async () => {
+      pending = offers.accept();
+    });
+    for (let i = 0; i < 5; i += 1) await act(async () => Promise.resolve());
+    // Moved on while room is being made: the offer is no longer shown.
+    await act(async () => {
+      root.render(<Offering workspace="doc:1" />);
+    });
+    release();
+    await act(async () => {
+      await pending;
+    });
+    expect(localStorage.getItem(source)).toContain('the only copy');
+    expect(session.makeRoom).toHaveBeenCalled();
+  });
+
+  it('stands down for a write of this tab’s own still waiting for room there', async () => {
+    const source = await closedTab('left in a closed tab');
+    await render();
+    const session = draftSession();
+    // Room is never made: the write keeps waiting.
+    vi.spyOn(session, 'makeRoom').mockImplementation(() => new Promise<number>(() => undefined));
+    const mine = recordKey('runestone', session.me()?.tab ?? '', SCRATCH);
+    session.writeWhenRoom(
+      mine,
+      {
+        payload: { title: 'Mine', text: 'typed here', baseline: null },
+        envelope: (payload) => JSON.stringify(payload),
+        written: () => undefined,
+      },
+      1,
+    );
+    let restored: TextDraft | null = { title: '', text: 'not run', baseline: null };
+    await act(async () => {
+      restored = await offers.accept();
+    });
+    expect(restored).toBeNull();
+    expect(localStorage.getItem(mine)).toBeNull();
+    expect(localStorage.getItem(source)).toContain('left in a closed tab');
   });
 });

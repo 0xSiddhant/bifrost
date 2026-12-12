@@ -97,6 +97,32 @@ describe('DraftSession (PLAN-43)', () => {
     }
   });
 
+  it('drops a write waiting for room once this page has given its id up to a twin', async () => {
+    const session = start();
+    await session.coordinated();
+    const me = session.me();
+    if (!me) throw new Error('not ready');
+    const key = recordKey('runestone', me.tab, SCRATCH);
+    let release: () => void = () => undefined;
+    const made = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(session, 'makeRoom').mockImplementation(async () => {
+      await made;
+      return 1;
+    });
+    const written = vi.fn();
+    session.writeWhenRoom(key, { payload: 'x', envelope: () => 'raw', written }, 1);
+    expect(session.unwrittenFor(key)).toBe('x');
+    // A late twin answered: this page took a new id, and the old one is the twin's.
+    session.identity.tab = 'tab-new';
+    release();
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(session.unwrittenFor(key)).toBeUndefined();
+    expect(written).not.toHaveBeenCalled();
+  });
+
   it('asks again whether a twin holds its id when it wakes or becomes visible', () => {
     const sent: unknown[] = [];
     const channel = {

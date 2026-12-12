@@ -19,7 +19,7 @@ import {
   type DraftFeature,
   type RecordKeyParts,
 } from './records';
-import { storageErrorReason, type DraftStorage } from './storage';
+import { STORAGE_FULL, storageErrorReason, type DraftStorage } from './storage';
 
 /**
  * The cross-tab half of PLAN-43: which tabs have left, offering a departed
@@ -334,6 +334,12 @@ export async function dismissOffer(
   });
 }
 
+/**
+ * Make about `need` characters of room when browser storage is full: the
+ * session's `makeRoom`. Resolves to what was freed, 0 when nothing could go.
+ */
+export type MakeRoom = (need: number) => Promise<number>;
+
 export type AcceptResult<P> =
   | { status: 'ok'; payload: P; savedAt: number; warning?: string }
   | { status: 'gone' }
@@ -411,6 +417,7 @@ async function finishTransfer<P, E>(
   ctx: ProtocolContext,
   t: Transfer<P, E>,
   unchanged: () => boolean,
+  room?: MakeRoom,
 ): Promise<AcceptResult<P>> {
   const own = () => holdsOwn(ctx.local, t.dest, t.destParts);
   const release = () =>
@@ -426,7 +433,19 @@ async function finishTransfer<P, E>(
     return { status: 'own' };
   }
   const raw = JSON.stringify(makeEnvelope(t.destParts, t.claimed.payload, t.claimed.savedAt));
-  const writeFailure = writeVerified(ctx.local, t.dest, raw);
+  let writeFailure = writeVerified(ctx.local, t.dest, raw);
+  // Full: room is made while the claim is held, a round at a time until the
+  // copy fits or nothing more can go. Every tab's room-making and sweep pass
+  // over a claimed draft, so none can take the one being restored, here or
+  // in another tab (Codex on #141).
+  while (writeFailure === STORAGE_FULL && room) {
+    if ((await room(t.dest.length + raw.length)) === 0) break;
+    if (!unchanged() || own()) {
+      await release();
+      return { status: 'own' };
+    }
+    writeFailure = writeVerified(ctx.local, t.dest, raw);
+  }
   if (writeFailure) {
     await release();
     return { status: 'failed', reason: writeFailure };
@@ -518,6 +537,7 @@ export async function acceptOffer<P>(
   sourceKey: string,
   codec: DraftCodec<P>,
   unchanged: () => boolean = () => true,
+  room?: MakeRoom,
 ): Promise<AcceptResult<P>> {
   const source = parseRecordKey(sourceKey);
   if (!source) return { status: 'gone' };
@@ -588,6 +608,7 @@ export async function acceptOffer<P>(
       sourceKept: () => ctx.local.get(sourceKey) !== null,
     },
     unchanged,
+    room,
   );
 }
 
@@ -717,10 +738,12 @@ export async function sweep(
 /**
  * Browser storage is full and this tab needs about `need` more characters to
  * keep what is on screen: free them from departed tabs' drafts, whatever
- * their age (owner, 2026-12-12). Settled ones go first (restored somewhere,
- * or dismissed), then the rest, oldest departure first within each. The same
- * drafts are spared as by the sweep, and one mid-transfer. Returns the
- * characters freed: 0 when nothing could go.
+ * their age (owner, 2026-12-12). In order: settled ones (restored somewhere,
+ * or dismissed); then ones no tab can be offered, older than the newest for
+ * their editor and workspace; then the newest, which another tab may be
+ * offering right now (Codex on #141). Oldest departure first within each.
+ * The same drafts are spared as by the sweep, and one mid-transfer. Returns
+ * the characters freed: 0 when nothing could go.
  */
 export async function makeRoom(
   ctx: ProtocolContext,
@@ -732,9 +755,19 @@ export async function makeRoom(
   return ctx.backend.run((tx) => {
     const now = ctx.now();
     reconcileClaims(tx, ctx.local, now);
-    const order = departedDrafts(tx, ctx.local, me, features, protect)
+    const drafts = departedDrafts(tx, ctx.local, me, features, protect);
+    const slot = (entry: DepartedDraft) =>
+      `${entry.record.parts.feature}\u0000${entry.record.parts.workspace}`;
+    const newest = new Map<string, DepartedDraft>();
+    for (const entry of drafts) {
+      const current = newest.get(slot(entry));
+      if (!current || newestFirst(entry, current) < 0) newest.set(slot(entry), entry);
+    }
+    const rank = (entry: DepartedDraft) =>
+      entry.settled ? 0 : newest.get(slot(entry)) !== entry ? 1 : 2;
+    const order = drafts
       .filter((entry) => !entry.claimed)
-      .sort((a, b) => Number(b.settled) - Number(a.settled) || newestFirst(b, a));
+      .sort((a, b) => rank(a) - rank(b) || newestFirst(b, a));
     let freed = 0;
     for (const entry of order) {
       if (freed >= need) break;
@@ -853,6 +886,7 @@ export async function acceptLegacy<P>(
   workspace: string,
   legacy: LegacyParse<P>,
   unchanged: () => boolean = () => true,
+  room?: MakeRoom,
 ): Promise<AcceptResult<P>> {
   const legacyKey = LEGACY_KEYS[feature];
   if (!legacyKey) return { status: 'gone' };
@@ -931,5 +965,6 @@ export async function acceptLegacy<P>(
       keptSourceWarning: 'the old copy could not be removed; it will not be offered again',
     },
     unchanged,
+    room,
   );
 }

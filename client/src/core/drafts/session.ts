@@ -43,6 +43,8 @@ const SWEEP_DEBOUNCE_MS = 2_000;
 
 /** A draft write that failed because browser storage is full, waiting for room. */
 interface Unwritten {
+  /** The tab id it was written for: a tab that yields its id to a twin must not write the twin's record. */
+  tab: string;
   payload: unknown;
   /** The record's value for `payload`, made when it is written. */
   envelope: (payload: unknown) => string;
@@ -256,20 +258,22 @@ export class DraftSession {
    * ends, and stops once the writes fit, since what it removes may be the only
    * copy of a departed tab's work.
    */
-  writeWhenRoom(
-    key: string,
-    payload: unknown,
-    need: number,
-    envelope: (payload: unknown) => string,
-    written: () => void,
-  ): void {
-    this.unwritten.set(key, { payload, envelope, written });
+  writeWhenRoom(key: string, write: Omit<Unwritten, 'tab'>, need: number): void {
+    const me = this.me();
+    if (!me) return;
+    this.unwritten.set(key, { ...write, tab: me.tab });
     if (this.makingRoom) return;
     this.makingRoom = true;
     void this.makeRoom(need).then((freed) => {
       this.makingRoom = false;
       if (freed === 0) return;
       for (const [pending, entry] of [...this.unwritten]) {
+        if (entry.tab !== this.me()?.tab) {
+          // This page gave its id up to a twin meanwhile: the record is the
+          // twin's now, and the flush on the id change kept what was on screen.
+          this.unwritten.delete(pending);
+          continue;
+        }
         const raw = entry.envelope(entry.payload);
         try {
           this.deps.local.set(pending, raw);
@@ -277,13 +281,7 @@ export class DraftSession {
           entry.written();
         } catch (error) {
           if (isStorageFull(error)) {
-            this.writeWhenRoom(
-              pending,
-              entry.payload,
-              roomNeeded(this.deps.local, pending, raw),
-              entry.envelope,
-              entry.written,
-            );
+            this.writeWhenRoom(pending, entry, roomNeeded(this.deps.local, pending, raw));
           } else {
             this.unwritten.delete(pending);
             this.warnOnce(
