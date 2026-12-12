@@ -62,7 +62,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 47 | Boilerplate: `.gitignore` and licence tool | drafted | #128 |
 | 99 | Future backlog | reference | |
 
-Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's named after the script (#138).
+Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's named after the script (#138); drafts that survive a discarded tab, offered to a new tab at once (#141).
 
 ## Open owner checks
 
@@ -75,7 +75,7 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - The public site's Lighthouse numbers once deployed, noting Bot Fight Mode's state (PLAN-40, PLAN-41).
 - Yule: a device that saved a Sky Relics choice before Yule shows Yule's relics; the hub's Heimdall default theme does not pin Halloween.
 - PLAN-43: Chrome's and Safari's own Duplicate tab keep separate drafts; ⌘⇧T brings the draft back; Safari on iPhone unloading a background tab restores it without an offer; a device with a pre-update draft is offered it once.
-- `fix/drafts-survive-discarded-tabs`: closing a tab and opening the same editor in a new tab shows Restore at once; in Chrome, a tab with unsaved edits discarded by Memory Saver (or from `chrome://discards`), left while another tab works in the same editor, comes back with its draft; Safari on iPhone, the same for a tab it unloaded.
+- #141: closing a tab and opening the same editor in a new tab shows Restore at once; in Chrome, a tab with unsaved edits discarded by Memory Saver (or from `chrome://discards`), left while another tab works in the same editor, comes back with its draft; Safari on iPhone, the same for a tab it unloaded.
 - #138: on an iPhone and iPad, each editor's Download saves its file on the standalone site (the object URL now outlives the click by 40 s for WebKit), and the editor heads wrap cleanly.
 - PLAN-44: on an iPhone and iPad, a `.jsonl` picked from Files opens as JSONL (Safari may give it no type), the Record Navigator fits and its line entry brings up the number pad; `./bifrost test e2e webkit` before the release.
 - PLAN-45: `./bifrost test e2e webkit`, and on an iPhone or iPad the From URL dialog (focus, Esc, the Gist chooser) and the wrapped editor toolbars. From both the built hub and the standalone site, on a network with its own budget, import a public `package.json`, a commented `tsconfig.json`, a README, and a Gist file over about 1 MB (it is truncated, so this confirms `gist.githubusercontent.com` answers CORS; if not, list such files as too large, one line in `import.ts`).
