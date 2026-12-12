@@ -67,7 +67,8 @@ address, so every device behind one home router or office NAT shares one
 budget. Each attempt costs one, a 404 included, and so does a repeated import
 (GitHub counts a `304` revalidation too). The dialog shows what is left after
 every request, and the time it resets when it runs out. There is no token
-option: it would be a secret the browser has to keep.
+option: it would be a secret the browser has to keep. Edda's GitHub preview
+spends from the same budget (`docs/github-preview.md`).
 
 ## Branches with a `/` in their name
 
