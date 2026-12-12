@@ -407,6 +407,76 @@ describe('Edda: the GitHub surface', () => {
     expect(maybeButton('Render with GitHub')).toBeDefined();
   });
 
+  it('keeps the render when the unsaved document is saved: it is the same document', async () => {
+    wire.saveEdda.mockResolvedValue({
+      id: 'abc123',
+      slug: 'field-notes-abc123',
+      name: 'Field notes',
+      content: DOC,
+    });
+    await mount();
+    await showGithub();
+    await click(button('Render with GitHub'));
+    await settle();
+    await click(button('Save to Pensieve'));
+    await settle();
+    expect(wire.saveEdda).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.markdown-body')?.textContent).toContain('says GitHub');
+    expect(container.querySelector('.gh-state')?.textContent).toBe('Up to date');
+  });
+
+  it("drops the unsaved document's render when a saved one opens in its place (Back)", async () => {
+    wire.fetchEdda.mockResolvedValue({
+      id: 'abc123',
+      slug: 'field-notes-abc123',
+      name: 'Field notes',
+      content: '# A saved edda\n',
+    });
+    await mount('# Scratch work\n');
+    await showGithub();
+    await click(button('Render with GitHub'));
+    await settle();
+    expect(container.querySelector('.markdown-body')).not.toBeNull();
+
+    // Back to a saved document's URL: the page stays, its document changes.
+    params.slug = 'field-notes-abc123';
+    await act(async () => root.render(<EddaPage />));
+    await settle(400);
+    await click(surface('GitHub'));
+    await settle(100);
+    expect(container.querySelector('.markdown-body')).toBeNull();
+    expect(maybeButton('Render with GitHub')).toBeDefined();
+  });
+
+  it('never shows a scratch render that lands after a saved document opened', async () => {
+    wire.fetchEdda.mockResolvedValue({
+      id: 'abc123',
+      slug: 'field-notes-abc123',
+      name: 'Field notes',
+      content: '# A saved edda\n',
+    });
+    let answer: ((response: Response) => void) | undefined;
+    github.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await mount('# Scratch work\n');
+    await showGithub();
+    await click(button('Render with GitHub'));
+    params.slug = 'field-notes-abc123';
+    await act(async () => root.render(<EddaPage />));
+    await settle(400);
+    answer?.(
+      new Response('<p>Late scratch render</p>', { headers: { 'content-type': 'text/html' } }),
+    );
+    await settle();
+    await click(surface('GitHub'));
+    await settle(100);
+    expect(container.textContent).not.toContain('Late scratch render');
+  });
+
   it('goes back to Bifrost and says so when the surface cannot be fetched', async () => {
     const chunk = vi
       .spyOn(githubPreviewChunk, 'load')

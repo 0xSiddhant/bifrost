@@ -307,14 +307,21 @@ export function EddaPage() {
 
   const previewStale = manualMode && localVisible && text !== renderedRef.current;
 
-  // GitHub's render belongs to the document it was made from: opening
-  // another one, or leaving a saved one for a new one, forgets it. Saving the
-  // unsaved document (no id yet → an id) keeps it.
+  // GitHub's render belongs to the document it was made from: any change of
+  // document forgets it, and stops one in flight. The one exception is saving
+  // this unsaved document, which gives it an id but leaves it the same text;
+  // `save` names that id here. Back from the unsaved editor to a saved
+  // document is also "no id → an id", and must forget it (Codex on #140).
   const { reset: resetGithub } = github;
   const renderedDocId = useRef(docId);
+  const savedFromScratch = useRef<string | null>(null);
   useEffect(() => {
-    if (renderedDocId.current !== null && renderedDocId.current !== docId) resetGithub();
+    const previous = renderedDocId.current;
     renderedDocId.current = docId;
+    if (previous === docId) return;
+    const justSaved = previous === null && docId !== null && savedFromScratch.current === docId;
+    savedFromScratch.current = null;
+    if (!justSaved) resetGithub();
   }, [docId, resetGithub]);
 
   // Approximate scroll sync (editor → preview), percentage-based, toggleable,
@@ -365,6 +372,8 @@ export function EddaPage() {
         const doc = await saveEdda({ name: title, content: text });
         // Saved: this tab's scratch draft has done its job.
         drafts.saved(doc, 'scratch');
+        // The same document with an id now: GitHub's render of it stays.
+        savedFromScratch.current = doc.id;
         setDocId(doc.id);
         setTitle(doc.name);
         setSnapshot({ title: doc.name, text: doc.content });
