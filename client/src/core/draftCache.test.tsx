@@ -228,6 +228,62 @@ describe('useWorkspaceDraft (PLAN-43)', () => {
     expect(api.writeError).toBeNull();
   });
 
+  /** A departed tab's draft, and storage that is full until it is gone. */
+  const fullUntilRoomIsMade = async () => {
+    vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const ctx = await draftSession().coordinated();
+    if (!ctx) throw new Error('no coordination');
+    const gone = { tab: 'tab-gone', instance: 'g1' };
+    await registerLifetime(ctx, gone);
+    putOther(gone.tab, 'an old draft of a closed tab');
+    writeDeparture(ctx.local, gone, Date.now());
+    const theirs = recordKey('runestone', gone.tab, SCRATCH);
+    const realSet = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key.includes(`.${tab}.`) && localStorage.getItem(theirs) !== null)
+        throw new DOMException('full', 'QuotaExceededError');
+      realSet.call(this, key, value);
+    });
+    return theirs;
+  };
+
+  it('writes the workspace whose write failed once room is made, not what is on screen (Codex on #141)', async () => {
+    const theirs = await fullUntilRoomIsMade();
+    await render({ text: 'doc one edits', workspace: 'doc:1' });
+    // Straight on to a blank document: leaving doc:1 flushes it, which fails.
+    await render({ text: '', workspace: 'doc:2', hydrateOn: 'doc:2' });
+    for (let i = 0; i < 10; i += 1) await act(async () => Promise.resolve());
+    expect(localStorage.getItem(theirs)).toBeNull();
+    expect(stored('doc:1')).toBe('doc one edits');
+    expect(stored('doc:2')).toBeNull();
+    expect(api.writeError).toBeNull();
+  });
+
+  it('does not bring back a workspace cleared while room was being made', async () => {
+    await fullUntilRoomIsMade();
+    let release: () => void = () => undefined;
+    const made = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const session = draftSession();
+    const makeRoom = session.makeRoom.bind(session);
+    vi.spyOn(session, 'makeRoom').mockImplementation(async (need) => {
+      await made;
+      return makeRoom(need);
+    });
+    await render({ text: 'saved meanwhile', workspace: 'doc:1' });
+    await render({ text: '', workspace: 'doc:2', hydrateOn: 'doc:2' });
+    // Saved to the server before room was made: its draft is dropped.
+    await act(async () => api.clear('doc:1'));
+    release();
+    for (let i = 0; i < 10; i += 1) await act(async () => Promise.resolve());
+    expect(stored('doc:1')).toBeNull();
+  });
+
   it('frees only what growing a stored draft needs, oldest first (Codex on #141)', async () => {
     vi.spyOn(log, 'warn').mockImplementation(() => undefined);
     const ctx = await draftSession().coordinated();

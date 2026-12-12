@@ -180,12 +180,18 @@ export function useWorkspaceDraft<P>({
     [feature],
   );
 
-  // Storage was full: one request for room at a time, then what is on screen
-  // is written again, and another round only if that still does not fit. Each
-  // round frees something or ends, so it cannot loop, and it stops once the
-  // write fits: what it removes may be the only copy of a departed tab's work.
+  // Storage was full: one request for room at a time, then the writes that
+  // failed are tried again, and another round only if one still does not
+  // fit. Each round frees something or ends, so it cannot loop, and it stops
+  // once the writes fit: what it removes may be the only copy of a departed
+  // tab's work.
   const makingRoom = useRef(false);
   const makeRoom = useRef<(need: number) => void>(() => undefined);
+  // Each workspace's latest write that failed for lack of room. The one that
+  // failed is retried, not what is on screen by then: leaving a document
+  // flushes it, and the page may show a blank one when room is made (Codex on
+  // #141). A later write, an emptied buffer or a clear drops it.
+  const unwritten = useRef(new Map<string, P>());
 
   const persist = useRef<
     (workspace: string, payload: P, keep: boolean, mayRemove: boolean) => void
@@ -194,7 +200,10 @@ export function useWorkspaceDraft<P>({
     const me = session.me();
     if (!me) return;
     const done = cleared.current;
-    if (done && done.workspace === target && done.json === JSON.stringify(value)) return;
+    if (done && done.workspace === target && done.json === JSON.stringify(value)) {
+      unwritten.current.delete(target);
+      return;
+    }
     const key = recordKey(feature, me.tab, target);
     const raw = worthKeeping
       ? JSON.stringify(
@@ -204,6 +213,7 @@ export function useWorkspaceDraft<P>({
     try {
       if (raw !== null) {
         session.local.set(key, raw);
+        unwritten.current.delete(target);
         if (done?.workspace === target) cleared.current = null;
         if (writeErrorRef.current !== null) {
           writeErrorRef.current = null;
@@ -215,11 +225,15 @@ export function useWorkspaceDraft<P>({
           session.requestSweep();
         }
       } else if (mayRemove) {
+        unwritten.current.delete(target);
         session.local.remove(key);
       }
     } catch (error) {
       reportError(raw !== null ? 'save' : 'remove', error);
-      if (raw !== null && isStorageFull(error)) makeRoom.current(growth(session.local, key, raw));
+      if (raw !== null && isStorageFull(error)) {
+        unwritten.current.set(target, value);
+        makeRoom.current(growth(session.local, key, raw));
+      }
     }
   };
 
@@ -240,8 +254,11 @@ export function useWorkspaceDraft<P>({
     makingRoom.current = true;
     void session.makeRoom(need).then((freed) => {
       makingRoom.current = false;
-      // What is on screen now: the person may have typed meanwhile.
-      if (freed > 0) flushLast.current();
+      if (freed === 0) return;
+      // Each workspace's latest failed write, wherever the page is now; one
+      // that still does not fit starts the next round.
+      for (const [workspace, value] of [...unwritten.current])
+        persist.current(workspace, value, true, false);
     });
   };
 
@@ -312,6 +329,7 @@ export function useWorkspaceDraft<P>({
       const me = session.me();
       const which = target ?? hydration.current?.workspace ?? last.current?.workspace ?? null;
       if (!me || !which) return;
+      unwritten.current.delete(which);
       try {
         session.local.remove(recordKey(feature, me.tab, which));
       } catch (error) {
