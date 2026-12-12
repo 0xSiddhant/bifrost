@@ -79,6 +79,19 @@ describe('exportHtmlDocument', () => {
     expect(render).not.toHaveBeenCalled();
   });
 
+  it("carries GitHub's callouts with their styles and tokens, kept whole in print", async () => {
+    const html = await exportHtmlDocument('D', '> [!WARNING]\n> Mind the gap.');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const alert = doc.querySelector('main .markdown-alert.markdown-alert-warning');
+    expect(alert?.querySelector('.markdown-alert-title')?.textContent).toBe('Warning');
+    expect(alert?.textContent).toContain('Mind the gap.');
+    expect(html).toContain('.markdown-alert-warning { --alert-tone: var(--warn');
+    for (const token of ['--ok', '--warn', '--danger', '--accent-2']) {
+      expect(html).toMatch(new RegExp(`^\\s+${token}: `, 'm'));
+    }
+    expect(html).toContain('pre, table, blockquote, figure, .markdown-alert { break-inside: avoid; }');
+  });
+
   it('escapes the title', async () => {
     const html = await exportHtmlDocument('<script>x</script>', 'body');
     expect(html).toContain('<title>&lt;script&gt;x&lt;/script&gt;</title>');

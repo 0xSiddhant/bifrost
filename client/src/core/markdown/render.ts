@@ -1,6 +1,11 @@
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { Marked, type Token, type Tokens } from 'marked';
+import { markAlerts, renderAlert, type AlertBlockquote } from './alerts';
+// Every consumer of the renderer imports this module, so the callouts' styles
+// come with it and none can forget them; they stay out of the first load with
+// marked itself (the bundle budget fails the build if marked reaches it).
+import './alerts.css';
 
 /**
  * The one shared Markdown renderer (PLAN-11): marked with GFM, highlight.js on
@@ -88,7 +93,18 @@ export function hasMermaid(md: string): boolean {
 function buildMarked(slug: (text: string) => string): Marked {
   const instance = new Marked({ gfm: true, breaks: false });
   instance.use({
+    // GitHub's callouts (PLAN-46): marked lexes the whole document first, so
+    // the top-level blockquotes that are callouts are marked here, where only
+    // the root list is in reach, and drawn by the blockquote renderer below.
+    hooks: { processAllTokens: markAlerts },
     renderer: {
+      // `false` is marked's "use the default renderer": every blockquote that
+      // is not a callout renders exactly as it always has.
+      blockquote(this: { parser: { parse(tokens: Token[]): string } }, token) {
+        const { alert } = token as AlertBlockquote;
+        if (!alert) return false;
+        return renderAlert(alert, this.parser.parse(token.tokens));
+      },
       heading(this: { parser: { parseInline(tokens: Tokens.Generic[]): string } }, token) {
         const inner = this.parser.parseInline(token.tokens ?? []);
         const id = slug(token.text);
