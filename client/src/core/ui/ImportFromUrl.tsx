@@ -276,6 +276,13 @@ export function ImportFromUrl({
             value={url}
             onChange={(event) => {
               setUrl(event.target.value);
+              // A Load still running was for the old link: its answer must
+              // not open a file or a Gist list under the new one.
+              if (inFlight.current) {
+                inFlight.current.abort();
+                inFlight.current = null;
+                setBusy(false);
+              }
               // What was said, and the Gist's list, described the old link.
               setFailure(null);
               setPick(null);

@@ -262,6 +262,39 @@ describe('ImportFromUrl', () => {
     expect(logged.log.error).not.toHaveBeenCalled();
   });
 
+  it('drops a Load still running when the link is edited', async () => {
+    // GitHub answers only when the test says so, or fails on the abort.
+    let release: () => void = () => undefined;
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((resolve, reject) => {
+          release = () =>
+            resolve(
+              new Response('{"old": true}', {
+                status: 200,
+                headers: { 'content-type': RAW, ...RATE },
+              }),
+            );
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError')),
+          );
+        }),
+    );
+    await render({ fetchImpl });
+    await type('github.com/acme/secret-plans/blob/main/config/app.json');
+    await click(button('Load'));
+    expect(button('Loading…').disabled).toBe(true);
+    await type('github.com/acme/secret-plans/blob/main/config/other.json');
+    expect(button('Load').disabled).toBe(false);
+    await act(async () => release());
+    await flush();
+    expect(onImport).not.toHaveBeenCalled();
+    expect(dialog()).not.toBeNull();
+    expect(input().value).toBe('github.com/acme/secret-plans/blob/main/config/other.json');
+    expect(alertText()).toBeNull();
+    expect(logged.log.warn).not.toHaveBeenCalled();
+  });
+
   it("stays open and does not blame GitHub when the editor can't open the file", async () => {
     const fetchImpl = github({ [FILE_URL]: { body: '{}' } });
     onImport.mockRejectedValueOnce(new TypeError('boom'));
