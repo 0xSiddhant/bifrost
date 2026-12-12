@@ -66,8 +66,9 @@ export function githubRenderBody(text: string): string {
 }
 
 export const GITHUB_RENDER_MESSAGES = {
+  // The overage too: just past the limit, both sizes round to "400 KB".
   tooBig: (bytes: number) =>
-    `GitHub renders at most ${formatBytes(GITHUB_RENDER_MAX_BYTES)}, and this document comes to ${formatBytes(bytes)} in the request. Nothing was sent.`,
+    `GitHub renders at most ${formatBytes(GITHUB_RENDER_MAX_BYTES)}, and this document comes to ${formatBytes(bytes)} in the request, ${formatBytes(bytes - GITHUB_RENDER_MAX_BYTES)} over. Nothing was sent.`,
   tooLarge: `GitHub's render is over ${formatBytes(GITHUB_RENDER_MAX_RESPONSE_BYTES)}, too large to show here.`,
   unreadable: "Something went wrong reading GitHub's answer.",
 } as const;

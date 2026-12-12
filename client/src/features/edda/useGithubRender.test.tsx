@@ -124,7 +124,7 @@ describe('useGithubRender', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(github.status).toBe('error');
     expect(github.error).toMatch(
-      /^GitHub renders at most 400 KB, and this document comes to 600 KB in the request\. Nothing was sent\.$/,
+      /^GitHub renders at most 400 KB, and this document comes to 600 KB in the request, 200 KB over\. Nothing was sent\.$/,
     );
     expect(logged.warn).not.toHaveBeenCalled();
   });

@@ -124,7 +124,7 @@ test.describe('edda github preview', () => {
       await openGithubSurface(page);
       await press(page, page.getByRole('button', { name: 'Render with GitHub' }));
       await expect(page.getByRole('alert')).toHaveText(
-        'GitHub renders at most 400 KB, and this document comes to 400 KB in the request. Nothing was sent.',
+        'GitHub renders at most 400 KB, and this document comes to 400 KB in the request, 24 B over. Nothing was sent.',
       );
       expect(github.requests).toEqual([]);
     },

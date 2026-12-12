@@ -241,7 +241,7 @@ describe('Edda: the GitHub surface', () => {
     await settle();
     expect(github).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      'GitHub renders at most 400 KB, and this document comes to 400 KB in the request. Nothing was sent.',
+      'GitHub renders at most 400 KB, and this document comes to 400 KB in the request, 24 B over. Nothing was sent.',
     );
   });
 
