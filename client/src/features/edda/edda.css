@@ -130,8 +130,10 @@
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: var(--surface-2);
 }
-/* The Bifrost | GitHub switch above the preview (PLAN-46). */
+/* The Bifrost | GitHub switch above the preview (PLAN-46). The wrap is a
+   column of fixed height: the switch keeps its own and the preview shrinks. */
 .edda-surfacetoggle {
+  flex: none;
   align-self: flex-start;
   margin-bottom: var(--space-2);
 }

@@ -10,6 +10,12 @@
   flex-direction: column;
 }
 
+/* The bar and the error keep their height; the scrolling box takes the rest. */
+.gh-preview__bar,
+.gh-preview__error {
+  flex: none;
+}
+
 .gh-preview__bar {
   flex-wrap: wrap;
 }
