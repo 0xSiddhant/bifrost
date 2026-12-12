@@ -79,6 +79,8 @@ interface GoneEntry {
   instance?: string;
   dest?: string;
   hash?: string;
+  /** Where the claimed draft stands in newest-first order, to settle its workspace once done. */
+  order?: Mark;
 }
 
 interface LegacyJournal {
@@ -100,6 +102,48 @@ const legacyJournalKey = (feature: DraftFeature) => `legacy:${feature}`;
 const dismissedKey = (key: string) => `dismissed:${key}`;
 /** The pre-update draft someone dismissed, by the hash of its raw value. */
 const legacyDismissedKey = (feature: DraftFeature) => `dismissed-legacy:${feature}`;
+/** An editor and workspace whose newest departed draft was settled (restored or dismissed). */
+const settledKey = (feature: DraftFeature, workspace: string) => `settled:${feature}:${workspace}`;
+
+/** A draft's place in newest-first order: its tab's departure, then its save, then its key. */
+interface Mark {
+  at: number;
+  savedAt: number;
+  key: string;
+}
+
+function asMark(value: unknown): Mark | null {
+  const mark = value as Partial<Mark> | undefined;
+  return mark &&
+    typeof mark.at === 'number' &&
+    typeof mark.savedAt === 'number' &&
+    typeof mark.key === 'string'
+    ? (mark as Mark)
+    : null;
+}
+
+/** Negative when `a` comes first newest-first: the latest departure, then the latest save, then key order. */
+const byNewest = (a: Mark, b: Mark): number =>
+  b.at - a.at || b.savedAt - a.savedAt || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+const markOf = (candidate: Candidate): Mark => ({
+  at: candidate.departure.at,
+  savedAt: candidate.savedAt,
+  key: candidate.record.key,
+});
+
+/**
+ * The newest departed draft for an editor and workspace was restored or
+ * dismissed: from now on nothing that left at or before it is offered there
+ * (newest wins, owner 2026-11-26). Kept apart from the draft itself, because
+ * room-making may prune that draft, and its tab may come back, while older
+ * ones stay for their own tabs (Codex on #141). Only ever moves forward.
+ */
+function settle(tx: CoordTx, parts: RecordKeyParts, mark: Mark): void {
+  const key = settledKey(parts.feature, parts.workspace);
+  const current = asMark(tx.get(key));
+  if (!current || byNewest(mark, current) < 0) tx.put(key, mark);
+}
 
 interface Dismissal {
   /** The source tab's page lifetime (a tab draft), or the raw value's hash (legacy). */
@@ -119,10 +163,7 @@ interface Candidate {
 }
 
 /** Newest first: the latest departure, then the latest save, then key order. */
-const newestFirst = (a: Candidate, b: Candidate): number =>
-  b.departure.at - a.departure.at ||
-  b.savedAt - a.savedAt ||
-  (a.record.key < b.record.key ? -1 : a.record.key > b.record.key ? 1 : 0);
+const newestFirst = (a: Candidate, b: Candidate): number => byNewest(markOf(a), markOf(b));
 
 /** Any stored payload, for verifying a destination by hash. */
 const anyPayload: DraftCodec<unknown> = (raw) => (raw === undefined ? null : raw);
@@ -211,9 +252,14 @@ function reconcileClaims(tx: CoordTx, local: DraftStorage, now: number): void {
     const destParts = gone.dest ? parseRecordKey(gone.dest) : null;
     const dest =
       destParts && gone.dest ? parseEnvelope(local.get(gone.dest), anyPayload, destParts) : null;
-    if (dest && payloadHash(dest.payload) === gone.hash)
+    if (dest && payloadHash(dest.payload) === gone.hash) {
       tx.put(key, { ...gone, phase: 'done', at: now } satisfies GoneEntry);
-    else tx.del(key);
+      const sourceParts = parseRecordKey(key.slice('gone:'.length));
+      const order = asMark(gone.order);
+      if (sourceParts && order) settle(tx, sourceParts, order);
+    } else {
+      tx.del(key);
+    }
   }
 }
 
@@ -307,6 +353,8 @@ export async function findOffer<P>(
     }
     const newest = candidates.sort(newestFirst)[0];
     if (!newest) return { offer: null, recheckAt: null };
+    const mark = asMark(tx.get(settledKey(feature, workspace)));
+    if (mark && byNewest(markOf(newest), mark) >= 0) return { offer: null, recheckAt: null };
     const { record, departure } = newest;
     if (tx.get(goneKey(record.key)) !== undefined) return { offer: null, recheckAt: null };
     if (asDismissal(tx.get(dismissedKey(record.key)))?.about === departure.instance)
@@ -331,6 +379,11 @@ export async function dismissOffer(
 ): Promise<void> {
   await ctx.backend.run((tx) => {
     tx.put(dismissedKey(sourceKey), { about: srcInstance, at: ctx.now() } satisfies Dismissal);
+    const parts = parseRecordKey(sourceKey);
+    const departure = parts ? confirmedDepartures(tx, ctx.local).get(parts.tab) : undefined;
+    const envelope = parts ? parseEnvelope(ctx.local.get(sourceKey), anyPayload, parts) : null;
+    if (parts && envelope && departure?.instance === srcInstance)
+      settle(tx, parts, { at: departure.at, savedAt: envelope.savedAt, key: sourceKey });
   });
 }
 
@@ -568,6 +621,7 @@ export async function acceptOffer<P>(
         instance: me.instance,
         dest,
         hash: payloadHash(envelope.payload),
+        order: { at: departure.at, savedAt: envelope.savedAt, key: sourceKey },
       } satisfies GoneEntry);
       return envelope;
     });
@@ -603,6 +657,8 @@ export async function acceptOffer<P>(
       complete: (tx, gone) => {
         // Done, and hidden from further offers; the source stays with its tab.
         tx.put(tombstone, { ...gone, phase: 'done', at: ctx.now() } satisfies GoneEntry);
+        const order = asMark(gone.order);
+        if (order) settle(tx, source, order);
         return null;
       },
       sourceKept: () => ctx.local.get(sourceKey) !== null,
@@ -698,7 +754,26 @@ function housekeeping(tx: CoordTx, local: DraftStorage, now: number): void {
     // that stalled past its lease must still find what became of it.
     if (now - gone.at > TOMBSTONE_KEEP_MS) tx.del(key);
   }
-  for (const [tab, departure] of confirmedDepartures(tx, local)) {
+  // A workspace's decision, once no departed draft that left at or before it
+  // is left there to hold back.
+  const departed = confirmedDepartures(tx, local);
+  for (const key of tx.keys()) {
+    if (!key.startsWith('settled:')) continue;
+    const mark = asMark(tx.get(key));
+    const held = [...present].some((recordKey) => {
+      const parts = parseRecordKey(recordKey);
+      const departure = parts ? departed.get(parts.tab) : undefined;
+      return (
+        parts !== null &&
+        departure !== undefined &&
+        settledKey(parts.feature, parts.workspace) === key &&
+        mark !== null &&
+        departure.at <= mark.at
+      );
+    });
+    if (!held) tx.del(key);
+  }
+  for (const [tab, departure] of departed) {
     if (now - departure.at < RELOAD_WINDOW_MS) continue;
     const hasRecords = [...present].some((key) => parseRecordKey(key)?.tab === tab);
     const hasClaims = tx

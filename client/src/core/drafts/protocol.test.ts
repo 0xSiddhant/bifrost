@@ -476,6 +476,7 @@ describe('draft protocol (PLAN-43)', () => {
       // The tab comes back and closes again: its draft counts afresh.
       const again: Me = { tab: B.tab, instance: 'b2' };
       await registerLifetime(ctx, again);
+      clock += 1;
       writeDeparture(local, again, clock);
       expect((await offerFor(A)).offer?.envelope.payload.text).toBe('closed work');
     });
@@ -690,6 +691,86 @@ describe('draft protocol (PLAN-43)', () => {
       await sweep(ctx, A, runestone);
       expect(local.get(leftKey(B.tab))).toBeNull();
       expect(backend.entries.has(`tab:${B.tab}`)).toBe(false);
+    });
+  });
+
+  describe('nothing older once the newest is settled, whatever becomes of it (Codex on #141)', () => {
+    const E: Me = { tab: 'tab-e', instance: 'e1' };
+    const olderKey = () => recordKey('runestone', B.tab, SCRATCH);
+    /** B left with an older draft, C with a newer one; the newest is settled. */
+    const settleNewest = async (how: 'dismiss' | 'restore') => {
+      for (const me of [D, E]) await registerLifetime(ctx, me);
+      put(B, 'older');
+      leave(B);
+      clock += 1000;
+      put(C, 'newer');
+      leave(C);
+      const found = (await offerFor(A)).offer;
+      expect(found?.envelope.payload.text).toBe('newer');
+      if (how === 'dismiss') await dismissOffer(ctx, found!.key, found!.srcInstance);
+      else
+        expect(await acceptOffer(ctx, A, found!.key, textDraftCodec)).toMatchObject({
+          status: 'ok',
+        });
+    };
+
+    for (const how of ['dismiss', 'restore'] as const) {
+      it(`offers nothing older after the newest, settled by a ${how}, is pruned to make room`, async () => {
+        await settleNewest(how);
+        expect(await makeRoom(ctx, A, runestone, 1)).toBeGreaterThan(0);
+        expect([textOf(B), read(C)]).toEqual(['older', null]);
+        expect((await offerFor(D)).offer).toBeNull();
+      });
+    }
+
+    it('settles it too when another tab completes a stalled restore', async () => {
+      for (const me of [D, E]) await registerLifetime(ctx, me);
+      put(B, 'older');
+      leave(B);
+      clock += 1000;
+      put(C, 'newer');
+      leave(C);
+      let calls = 0;
+      backend.delay = async () => {
+        calls += 1;
+        // Stalled past the lease: another tab's sweep completes the transfer.
+        if (calls === 2) {
+          clock += CLAIM_LEASE_MS + 1;
+          await sweep(ctx, D, runestone);
+        }
+      };
+      const key = recordKey('runestone', C.tab, SCRATCH);
+      expect(await acceptOffer(ctx, A, key, textDraftCodec)).toMatchObject({ status: 'ok' });
+      backend.delay = () => Promise.resolve();
+      await makeRoom(ctx, A, runestone, 1);
+      expect(read(C)).toBeNull();
+      expect((await offerFor(D)).offer).toBeNull();
+    });
+
+    it('offers nothing older after the newest’s tab comes back, and its next departure afresh', async () => {
+      await settleNewest('dismiss');
+      const back: Me = { tab: C.tab, instance: 'c2' };
+      await registerLifetime(ctx, back);
+      expect((await offerFor(D)).offer).toBeNull();
+      clock += 1000;
+      writeDeparture(local, back, clock);
+      expect((await offerFor(D)).offer?.envelope.payload.text).toBe('newer');
+    });
+
+    it('offers a draft whose tab left after the newest was settled', async () => {
+      await settleNewest('dismiss');
+      clock += 1000;
+      put(E, 'left later');
+      leave(E);
+      expect((await offerFor(D)).offer?.envelope.payload.text).toBe('left later');
+    });
+
+    it('forgets the decision once nothing older is left', async () => {
+      await settleNewest('dismiss');
+      await makeRoom(ctx, A, runestone, 10 ** 9);
+      expect([read(B), read(C), local.get(olderKey())]).toEqual([null, null, null]);
+      await sweep(ctx, A, runestone);
+      expect([...backend.entries.keys()].filter((key) => key.startsWith('settled:'))).toEqual([]);
     });
   });
 
