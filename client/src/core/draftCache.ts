@@ -20,7 +20,12 @@ import {
   type DraftFeature,
 } from './drafts/records';
 import { draftSession } from './drafts/session';
-import { STORAGE_FULL, isStorageFull, storageErrorReason } from './drafts/storage';
+import {
+  STORAGE_FULL,
+  isStorageFull,
+  storageErrorReason,
+  type DraftStorage,
+} from './drafts/storage';
 
 /**
  * Keeps an Ollivanders editor's unsaved work in this browser, per tab
@@ -125,6 +130,22 @@ interface Rendered<P> {
 
 const MIRROR_DEBOUNCE_MS = 500;
 
+/**
+ * The room writing `raw` under `key` needs beyond what is stored there now: a
+ * write replaces the old value, so only the growth counts (Codex on #141).
+ * At least 1, so a round of making room always frees something.
+ */
+function growth(local: DraftStorage, key: string, raw: string): number {
+  let stored = 0;
+  try {
+    const old = local.get(key);
+    if (old !== null) stored = key.length + old.length;
+  } catch {
+    // Unreadable: count the whole value.
+  }
+  return Math.max(1, key.length + raw.length - stored);
+}
+
 export function useWorkspaceDraft<P>({
   feature,
   workspace,
@@ -160,7 +181,9 @@ export function useWorkspaceDraft<P>({
   );
 
   // Storage was full: one request for room at a time, then what is on screen
-  // is written again. Each round frees something or ends, so it cannot loop.
+  // is written again, and another round only if that still does not fit. Each
+  // round frees something or ends, so it cannot loop, and it stops once the
+  // write fits: what it removes may be the only copy of a departed tab's work.
   const makingRoom = useRef(false);
   const makeRoom = useRef<(need: number) => void>(() => undefined);
 
@@ -196,7 +219,7 @@ export function useWorkspaceDraft<P>({
       }
     } catch (error) {
       reportError(raw !== null ? 'save' : 'remove', error);
-      if (raw !== null && isStorageFull(error)) makeRoom.current(key.length + raw.length);
+      if (raw !== null && isStorageFull(error)) makeRoom.current(growth(session.local, key, raw));
     }
   };
 
@@ -497,12 +520,15 @@ export function useDraftOffer<P>({
             ? acceptLegacy(ctx, me, feature, offer.workspace, spec.current.legacy, unchanged)
             : Promise.resolve({ status: 'gone' });
       let result = await attempt();
-      // Full: departed tabs' oldest drafts make way for the one asked for
-      // (never the one on offer, which is protected while shown).
-      if (
+      // Full: departed tabs' oldest drafts make way for the one asked for, a
+      // round at a time until it fits or nothing more can go (never the one
+      // on offer, which is protected while shown). This tab holds no record
+      // for the workspace yet, so the whole draft is what it needs.
+      const need = JSON.stringify(offer.payload).length;
+      while (
         result.status === 'failed' &&
         result.reason === STORAGE_FULL &&
-        (await session.makeRoom(JSON.stringify(offer.payload).length)) > 0
+        (await session.makeRoom(need)) > 0
       )
         result = await attempt();
       if (result.status === 'ok') {

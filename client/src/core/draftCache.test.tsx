@@ -227,6 +227,53 @@ describe('useWorkspaceDraft (PLAN-43)', () => {
     expect(stored()).toBe('what I am typing');
     expect(api.writeError).toBeNull();
   });
+
+  it('frees only what growing a stored draft needs, oldest first (Codex on #141)', async () => {
+    vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const ctx = await draftSession().coordinated();
+    if (!ctx) throw new Error('no coordination');
+    const big = 'x'.repeat(2_000);
+    await render({ text: big });
+    await settle();
+    expect(stored()).toBe(big);
+    // Two departed tabs' drafts, each far smaller than this tab's.
+    const older = { tab: 'tab-older', instance: 'o1' };
+    const newer = { tab: 'tab-newer', instance: 'n1' };
+    for (const [other, at] of [
+      [older, Date.now() - 1_000],
+      [newer, Date.now()],
+    ] as const) {
+      await registerLifetime(ctx, other);
+      putOther(other.tab, 'a departed tab’s work '.repeat(10));
+      writeDeparture(ctx.local, other, at);
+    }
+    // A quota just above what is stored now: growing by 100 does not fit.
+    const used = () =>
+      Object.keys(localStorage).reduce(
+        (sum, key) => sum + key.length + (localStorage.getItem(key)?.length ?? 0),
+        0,
+      );
+    const limit = used() + 50;
+    const realSet = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      const old = localStorage.getItem(key);
+      const after =
+        used() - (old === null ? 0 : key.length + old.length) + key.length + value.length;
+      if (after > limit) throw new DOMException('full', 'QuotaExceededError');
+      realSet.call(this, key, value);
+    });
+    await render({ text: big + 'y'.repeat(100) });
+    await settle();
+    for (let i = 0; i < 10; i += 1) await act(async () => Promise.resolve());
+    expect(stored()).toBe(big + 'y'.repeat(100));
+    expect(localStorage.getItem(recordKey('runestone', older.tab, SCRATCH))).toBeNull();
+    expect(stored(SCRATCH, newer.tab)).toContain('departed tab');
+    expect(api.writeError).toBeNull();
+  });
 });
 
 describe('useDraftOffer (PLAN-43)', () => {
