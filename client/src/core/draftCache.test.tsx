@@ -284,6 +284,59 @@ describe('useWorkspaceDraft (PLAN-43)', () => {
     expect(stored('doc:1')).toBeNull();
   });
 
+  /** Hold every round of making room until `release` is called. */
+  const holdRoom = () => {
+    let release: () => void = () => undefined;
+    const made = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const session = draftSession();
+    const makeRoom = session.makeRoom.bind(session);
+    vi.spyOn(session, 'makeRoom').mockImplementation(async (need) => {
+      await made;
+      return makeRoom(need);
+    });
+    return () => release();
+  };
+  /** Leave the editor (unmount) and open the same workspace in a new instance. */
+  const leaveAndReturn = async (props: Props) => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render(props);
+  };
+
+  it('keeps newer work from a returning editor over the stale write of the one that left (Codex on #141)', async () => {
+    await fullUntilRoomIsMade();
+    const release = holdRoom();
+    await render({ text: 'old edits', workspace: 'doc:1' });
+    // Leaving flushes doc:1, which fails; back before room is made.
+    const seen: Hydration<TextDraft>[] = [];
+    await leaveAndReturn({
+      text: '',
+      workspace: 'doc:1',
+      onHydrate: (hydration) => seen.push(hydration),
+    });
+    // The write that did not land is this tab's newest work there.
+    expect(seen[0]?.own?.payload.text).toBe('old edits');
+    await render({ text: 'newer edits', workspace: 'doc:1' });
+    await settle();
+    release();
+    for (let i = 0; i < 10; i += 1) await act(async () => Promise.resolve());
+    expect(stored('doc:1')).toBe('newer edits');
+    expect(api.writeError).toBeNull();
+  });
+
+  it('lets a returning editor’s clear cancel the write of the one that left', async () => {
+    await fullUntilRoomIsMade();
+    const release = holdRoom();
+    await render({ text: 'old edits', workspace: 'doc:1' });
+    await leaveAndReturn({ text: '', workspace: 'doc:1' });
+    await act(async () => api.clear('doc:1'));
+    release();
+    for (let i = 0; i < 10; i += 1) await act(async () => Promise.resolve());
+    expect(stored('doc:1')).toBeNull();
+  });
+
   it('frees only what growing a stored draft needs, oldest first (Codex on #141)', async () => {
     vi.spyOn(log, 'warn').mockImplementation(() => undefined);
     const ctx = await draftSession().coordinated();

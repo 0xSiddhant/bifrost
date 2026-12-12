@@ -68,6 +68,22 @@ export function isStorageFull(error: unknown): boolean {
   );
 }
 
+/**
+ * The room writing `raw` under `key` needs beyond what is stored there now: a
+ * write replaces the old value, so only the growth counts (Codex on #141).
+ * At least 1, so a round of making room always frees something.
+ */
+export function roomNeeded(local: DraftStorage, key: string, raw: string): number {
+  let stored = 0;
+  try {
+    const old = local.get(key);
+    if (old !== null) stored = key.length + old.length;
+  } catch {
+    // Unreadable: count the whole value.
+  }
+  return Math.max(1, key.length + raw.length - stored);
+}
+
 /** A short, loggable reason for a storage failure, never the stored value. */
 export function storageErrorReason(error: unknown): string {
   if (error instanceof DOMException) {

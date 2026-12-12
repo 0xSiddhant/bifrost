@@ -6,6 +6,8 @@ import { departureValue, leftKey, randomId, type DraftFeature } from './basics';
 import {
   browserLocalStorage,
   browserSessionStorage,
+  isStorageFull,
+  roomNeeded,
   storageErrorReason,
   type DraftStorage,
 } from './storage';
@@ -39,6 +41,15 @@ export interface SessionDeps {
 /** Sweep shortly after something changed, not on every keystroke. */
 const SWEEP_DEBOUNCE_MS = 2_000;
 
+/** A draft write that failed because browser storage is full, waiting for room. */
+interface Unwritten {
+  payload: unknown;
+  /** The record's value for `payload`, made when it is written. */
+  envelope: (payload: unknown) => string;
+  /** Told when it landed, so the editor that wrote it can stop saying it failed. */
+  written: () => void;
+}
+
 export type FlushReason = 'hidden' | 'pagehide' | 'identity';
 
 export class DraftSession {
@@ -53,6 +64,9 @@ export class DraftSession {
   private registeredAs: Me | null = null;
   /** The debounced sweep shortly after a change. */
   private soonTimer: unknown = null;
+  /** This tab's draft writes that failed for lack of room: the newest per record key. */
+  private readonly unwritten = new Map<string, Unwritten>();
+  private makingRoom = false;
   private warned = new Set<string>();
   private detach: () => void = () => undefined;
 
@@ -229,6 +243,67 @@ export class DraftSession {
       );
       return 0;
     }
+  }
+
+  /**
+   * A draft write failed because browser storage is full: keep it, as the
+   * newest for its record, make room, then write what is kept by then (Codex
+   * on #141). It is kept here, not by the editor that wrote it, so it is the
+   * same for every editor in this tab: one that left and comes back finds it
+   * (`unwrittenFor`), and any later write, removal or clear of the record
+   * drops it (`dropUnwritten`) before a stale copy can land. A write that
+   * still does not fit starts the next round; each round frees something or
+   * ends, and stops once the writes fit, since what it removes may be the only
+   * copy of a departed tab's work.
+   */
+  writeWhenRoom(
+    key: string,
+    payload: unknown,
+    need: number,
+    envelope: (payload: unknown) => string,
+    written: () => void,
+  ): void {
+    this.unwritten.set(key, { payload, envelope, written });
+    if (this.makingRoom) return;
+    this.makingRoom = true;
+    void this.makeRoom(need).then((freed) => {
+      this.makingRoom = false;
+      if (freed === 0) return;
+      for (const [pending, entry] of [...this.unwritten]) {
+        const raw = entry.envelope(entry.payload);
+        try {
+          this.deps.local.set(pending, raw);
+          if (this.unwritten.get(pending) === entry) this.unwritten.delete(pending);
+          entry.written();
+        } catch (error) {
+          if (isStorageFull(error)) {
+            this.writeWhenRoom(
+              pending,
+              entry.payload,
+              roomNeeded(this.deps.local, pending, raw),
+              entry.envelope,
+              entry.written,
+            );
+          } else {
+            this.unwritten.delete(pending);
+            this.warnOnce(
+              'unwritten',
+              `drafts: a draft kept until there was room could not be written (${storageErrorReason(error)})`,
+            );
+          }
+        }
+      }
+    });
+  }
+
+  /** The payload of a write to `key` still waiting for room, if any: this tab's newest work there. */
+  unwrittenFor(key: string): unknown {
+    return this.unwritten.get(key)?.payload;
+  }
+
+  /** The record was written, removed or cleared since: a write waiting for room is stale. */
+  dropUnwritten(key: string): void {
+    this.unwritten.delete(key);
   }
 
   warnOnce(topic: string, message: string): void {

@@ -20,12 +20,7 @@ import {
   type DraftFeature,
 } from './drafts/records';
 import { draftSession } from './drafts/session';
-import {
-  STORAGE_FULL,
-  isStorageFull,
-  storageErrorReason,
-  type DraftStorage,
-} from './drafts/storage';
+import { STORAGE_FULL, isStorageFull, roomNeeded, storageErrorReason } from './drafts/storage';
 
 /**
  * Keeps an Ollivanders editor's unsaved work in this browser, per tab
@@ -74,20 +69,37 @@ export function readOwnDraft<P>(
   workspace: string,
   codec: DraftCodec<P>,
 ): DraftEnvelope<P> | null {
-  const session = draftSession();
-  const me = session.me();
+  const me = draftSession().me();
   if (!me) return null;
   try {
-    return parseEnvelope(session.local.get(recordKey(feature, me.tab, workspace)), codec, {
-      feature,
-      tab: me.tab,
-      workspace,
-    });
+    return ownRecord(feature, me.tab, workspace, codec);
   } catch {
     // Deliberately silent: the same storage failure is reported by the hook's
     // `hydrate` and by every write it then attempts.
     return null;
   }
+}
+
+/**
+ * This tab's record for a workspace: a write still waiting for room if there
+ * is one (the newest work there, which an editor that left did not get to
+ * store), else what is stored. Throws when storage cannot be read.
+ */
+function ownRecord<P>(
+  feature: DraftFeature,
+  tab: string,
+  workspace: string,
+  codec: DraftCodec<P>,
+): DraftEnvelope<P> | null {
+  const session = draftSession();
+  const parts = { feature, tab, workspace };
+  const key = recordKey(feature, tab, workspace);
+  const waiting = session.unwrittenFor(key);
+  if (waiting !== undefined) {
+    const payload = codec(waiting);
+    if (payload !== null) return makeEnvelope(parts, payload, session.now());
+  }
+  return parseEnvelope(session.local.get(key), codec, parts);
 }
 
 interface Options<P> {
@@ -130,22 +142,6 @@ interface Rendered<P> {
 
 const MIRROR_DEBOUNCE_MS = 500;
 
-/**
- * The room writing `raw` under `key` needs beyond what is stored there now: a
- * write replaces the old value, so only the growth counts (Codex on #141).
- * At least 1, so a round of making room always frees something.
- */
-function growth(local: DraftStorage, key: string, raw: string): number {
-  let stored = 0;
-  try {
-    const old = local.get(key);
-    if (old !== null) stored = key.length + old.length;
-  } catch {
-    // Unreadable: count the whole value.
-  }
-  return Math.max(1, key.length + raw.length - stored);
-}
-
 export function useWorkspaceDraft<P>({
   feature,
   workspace,
@@ -180,18 +176,12 @@ export function useWorkspaceDraft<P>({
     [feature],
   );
 
-  // Storage was full: one request for room at a time, then the writes that
-  // failed are tried again, and another round only if one still does not
-  // fit. Each round frees something or ends, so it cannot loop, and it stops
-  // once the writes fit: what it removes may be the only copy of a departed
-  // tab's work.
-  const makingRoom = useRef(false);
-  const makeRoom = useRef<(need: number) => void>(() => undefined);
-  // Each workspace's latest write that failed for lack of room. The one that
-  // failed is retried, not what is on screen by then: leaving a document
-  // flushes it, and the page may show a blank one when room is made (Codex on
-  // #141). A later write, an emptied buffer or a clear drops it.
-  const unwritten = useRef(new Map<string, P>());
+  // A write that waited for room landed: no longer failing.
+  const written = useCallback(() => {
+    if (writeErrorRef.current === null) return;
+    writeErrorRef.current = null;
+    setWriteError(null);
+  }, []);
 
   const persist = useRef<
     (workspace: string, payload: P, keep: boolean, mayRemove: boolean) => void
@@ -199,41 +189,37 @@ export function useWorkspaceDraft<P>({
   persist.current = (target, value, worthKeeping, mayRemove) => {
     const me = session.me();
     if (!me) return;
+    const key = recordKey(feature, me.tab, target);
     const done = cleared.current;
     if (done && done.workspace === target && done.json === JSON.stringify(value)) {
-      unwritten.current.delete(target);
+      session.dropUnwritten(key);
       return;
     }
-    const key = recordKey(feature, me.tab, target);
-    const raw = worthKeeping
-      ? JSON.stringify(
-          makeEnvelope({ feature, tab: me.tab, workspace: target }, value, session.now()),
-        )
-      : null;
+    const parts = { feature, tab: me.tab, workspace: target };
+    const envelope = (payload: unknown) =>
+      JSON.stringify(makeEnvelope(parts, payload, session.now()));
+    const raw = worthKeeping ? envelope(value) : null;
     try {
       if (raw !== null) {
         session.local.set(key, raw);
-        unwritten.current.delete(target);
+        session.dropUnwritten(key);
         if (done?.workspace === target) cleared.current = null;
-        if (writeErrorRef.current !== null) {
-          writeErrorRef.current = null;
-          setWriteError(null);
-        }
+        written();
         if (!wrote.current) {
           wrote.current = true;
           // A draft of our own: a good moment to prune departed tabs' old ones.
           session.requestSweep();
         }
       } else if (mayRemove) {
-        unwritten.current.delete(target);
+        session.dropUnwritten(key);
         session.local.remove(key);
       }
     } catch (error) {
       reportError(raw !== null ? 'save' : 'remove', error);
-      if (raw !== null && isStorageFull(error)) {
-        unwritten.current.set(target, value);
-        makeRoom.current(growth(session.local, key, raw));
-      }
+      // Full: kept by the session, for every editor in this tab, and written
+      // once departed tabs' oldest drafts have made room.
+      if (raw !== null && isStorageFull(error))
+        session.writeWhenRoom(key, value, roomNeeded(session.local, key, raw), envelope, written);
     }
   };
 
@@ -247,19 +233,6 @@ export function useWorkspaceDraft<P>({
     if (!left?.workspace || !left.keep) return;
     if (left.hydrated || hydration.current?.workspace === left.workspace)
       persist.current(left.workspace, left.payload, true, false);
-  };
-
-  makeRoom.current = (need) => {
-    if (makingRoom.current) return;
-    makingRoom.current = true;
-    void session.makeRoom(need).then((freed) => {
-      makingRoom.current = false;
-      if (freed === 0) return;
-      // Each workspace's latest failed write, wherever the page is now; one
-      // that still does not fit starts the next round.
-      for (const [workspace, value] of [...unwritten.current])
-        persist.current(workspace, value, true, false);
-    });
   };
 
   useEffect(() => {
@@ -309,11 +282,7 @@ export function useWorkspaceDraft<P>({
       if (!me) return { own: null, first: false };
       let own: DraftEnvelope<P> | null = null;
       try {
-        own = parseEnvelope(
-          session.local.get(recordKey(feature, me.tab, target)),
-          codecRef.current,
-          { feature, tab: me.tab, workspace: target },
-        );
+        own = ownRecord(feature, me.tab, target, codecRef.current);
       } catch (error) {
         reportError('read', error);
       }
@@ -329,7 +298,7 @@ export function useWorkspaceDraft<P>({
       const me = session.me();
       const which = target ?? hydration.current?.workspace ?? last.current?.workspace ?? null;
       if (!me || !which) return;
-      unwritten.current.delete(which);
+      session.dropUnwritten(recordKey(feature, me.tab, which));
       try {
         session.local.remove(recordKey(feature, me.tab, which));
       } catch (error) {
