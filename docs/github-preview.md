@@ -46,8 +46,8 @@ all of this beside the button, always, so there is no consent to remember.
 - **60 requests an hour, per network.** GitHub counts anonymous requests by IP
   address, so every device behind one router shares the budget with each other
   and with From URL (`docs/github-import.md`). Each render costs one, a refused
-  one included; the surface shows what is left, and the time it resets once it
-  runs out.
+  one included; the pane's header shows what is left and when it resets
+  ("59 of 60 GitHub requests left · resets 17:05").
 - **400 KB.** GitHub renders at most 409,600 bytes of text; one more is refused
   with a `403` that still costs a request. Edda allows documents up to 2 MB, so
   the surface measures the request body (the JSON-escaped text) before sending

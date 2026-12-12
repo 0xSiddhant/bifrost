@@ -39,6 +39,8 @@ export interface GithubRenderState {
   html: string | null;
   /** The text `html` was rendered from: the live buffer at the press. */
   renderedText: string | null;
+  /** When `html` arrived. */
+  renderedAt: Date | null;
   /** GitHub's budget from its last answer; null until one has arrived. */
   rate: RateInfo | null;
   /** Why the last press rendered nothing, in the visitor's words. */
@@ -56,6 +58,7 @@ const INITIAL: GithubRenderState = {
   status: 'idle',
   html: null,
   renderedText: null,
+  renderedAt: null,
   rate: null,
   error: null,
 };
@@ -125,7 +128,14 @@ export function useGithubRender(fetchImpl?: typeof fetch): GithubRender {
         );
         const html = prepareGithubHtml(decodeUtf8(response.bytes));
         if (controller.signal.aborted) return;
-        setState({ status: 'ready', html, renderedText: text, rate: response.rate, error: null });
+        setState({
+          status: 'ready',
+          html,
+          renderedText: text,
+          renderedAt: new Date(),
+          rate: response.rate,
+          error: null,
+        });
       } catch (error) {
         // A second press or leaving the page: nobody is waiting for this one.
         if (controller.signal.aborted) return;

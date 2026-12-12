@@ -50,7 +50,7 @@ Markdown is a lightweight syntax for formatting plain text that still reads natu
 The preview has a **Bifrost | GitHub** switch. **GitHub** shows the document as GitHub's own Markdown API renders it, in GitHub's look (light or dark, following your theme), so a table, a task list or a callout can be checked against GitHub itself.
 
 - **Nothing is sent until you press Render with GitHub.** Then your browser sends this document's text to GitHub, which sees your IP address and the text; Bifrost stores none of it. Switching, typing and opening a document never send anything. After an edit the render says it is out of date, and **Render again** sends the new text.
-- **It counts against the same 60 requests an hour** as From URL, and shows what is left. GitHub renders at most 400 KB.
+- **It counts against the same 60 requests an hour** as From URL; the pane's header shows what is left and when it resets. GitHub renders at most 400 KB.
 - **It is GitHub's comment style**: a single line break inside a paragraph shows as a break, where a `.md` file on github.com joins the lines (GitHub's README style leaves task lists and callouts unrendered, so it is not used). github.com also draws math, diagrams and mentions with scripts of its own, so a page there can differ. A Mermaid block is drawn by Bifrost; relative links and images are left out, because there is no repository to resolve them against.
 
 ## Example

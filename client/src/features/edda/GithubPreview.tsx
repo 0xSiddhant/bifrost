@@ -1,4 +1,5 @@
-import { useCallback, type MouseEvent, type Ref } from 'react';
+import { useCallback, type MouseEvent, type ReactNode, type Ref } from 'react';
+import type { RateInfo } from '../../core/github/request';
 import { Button } from '../../core/ui/Button';
 import { budgetLine } from '../../core/ui/ImportFromUrl';
 import { MarkdownPreview } from '../../core/ui/MarkdownPreview';
@@ -13,6 +14,11 @@ import './github-preview.css';
  * renders it, in GitHub's own look. Lazy, so neither Edda's chunk nor the
  * first load carries GitHub's stylesheet.
  *
+ * It fills the preview pane's frame: a header (the page's Bifrost | GitHub
+ * switch, then this surface's state, budget and action), GitHub's render, and
+ * a footer that always says what a render sends. Before the first render the
+ * pane holds one call to action instead.
+ *
  * Nothing here sends anything by itself. The one request is the visitor's
  * press of Render; switching to this surface, typing and opening a document
  * never make one. The disclosure is always on the surface, so there is no
@@ -22,10 +28,10 @@ import './github-preview.css';
  */
 
 export const GITHUB_DISCLOSURE =
-  "Render with GitHub sends this document's text to GitHub's Markdown API. GitHub sees your IP address and the text, and images in the render load through GitHub. Bifrost stores none of it.";
+  "Render sends this document's text to GitHub's Markdown API: GitHub sees it and your IP address, and images load through GitHub. Bifrost stores none of it.";
 
 export const GITHUB_ABOUT =
-  "Rendered by GitHub's Markdown API in comment style: a single line break shows as a break here, where a .md file on github.com joins the lines. github.com adds math, diagrams and mentions with scripts of its own, so a page there can differ. Relative links and images are not resolved.";
+  "This is GitHub's Markdown API, in comment style: a single line break shows as a break here, where a .md file on github.com joins the lines. github.com adds math, diagrams and mentions with scripts of its own, so a page there can differ. Relative links and images are not resolved, as there is no repository to resolve them against.";
 
 export interface GithubPreviewProps {
   github: GithubRender;
@@ -33,25 +39,53 @@ export interface GithubPreviewProps {
   text: string;
   /** Render the live buffer now. */
   onRender: () => void;
+  /** The page's Bifrost | GitHub switch, which leads the pane's header. */
+  switcher: ReactNode;
   /** The scrolling box, for the outline's jump and scroll sync. */
   scrollRef?: Ref<HTMLDivElement>;
 }
 
-export function GithubPreview({ github, text, onRender, scrollRef }: GithubPreviewProps) {
-  const { status, html, renderedText, rate, error } = github;
+const clock = (at: Date) =>
+  `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+
+/**
+ * The budget in the header's few words: what is counted, what is left, and
+ * when GitHub refills it ("59 of 60 GitHub requests left · resets 17:05").
+ * The reset is left off when GitHub sent none; the full sentence is the
+ * tooltip.
+ */
+export function shortBudget(rate: RateInfo | null): string | null {
+  if (!rate || rate.remaining === null) return null;
+  const reset =
+    rate.resetAt && !Number.isNaN(rate.resetAt.getTime()) ? `resets ${clock(rate.resetAt)}` : null;
+  if (rate.remaining === 0) return `No GitHub requests left · ${reset ?? 'resets within the hour'}`;
+  const left =
+    rate.limit === null
+      ? `${rate.remaining} GitHub ${rate.remaining === 1 ? 'request' : 'requests'} left`
+      : `${rate.remaining} of ${rate.limit} GitHub requests left`;
+  return reset ? `${left} · ${reset}` : left;
+}
+
+export function GithubPreview({ github, text, onRender, switcher, scrollRef }: GithubPreviewProps) {
+  const { status, html, renderedText, renderedAt, rate, error } = github;
   const loading = status === 'loading';
   const stale = html !== null && renderedText !== text;
-  // Re-rendering an unchanged document would spend the budget for nothing.
-  const canRender = !loading && (html === null || stale || status === 'error');
+  const failed = status === 'error';
+  // Re-rendering an unchanged document would spend the budget for nothing, so
+  // the header offers Render again only when there is something new to send.
+  const offerAgain = html !== null && !loading && (stale || failed);
 
-  const state = loading
-    ? 'Asking GitHub…'
+  const budget = shortBudget(rate);
+  const at = renderedAt ? clock(renderedAt) : null;
+  const state: { tone: 'busy' | 'ok' | 'stale' | 'fail'; label: string } | null = loading
+    ? { tone: 'busy', label: 'Rendering…' }
     : html === null
-      ? 'Nothing is sent until you press Render with GitHub.'
-      : stale
-        ? 'Edited since this render.'
-        : 'Rendered by GitHub.';
-  const budget = rate ? budgetLine(rate) : null;
+      ? null
+      : failed
+        ? { tone: 'fail', label: 'Render failed' }
+        : stale
+          ? { tone: 'stale', label: 'Edited since this render' }
+          : { tone: 'ok', label: 'Up to date' };
 
   // GitHub's in-page links do not use the ids its HTML carries; find their
   // target here and scroll to it, and never move the page's own URL.
@@ -72,31 +106,64 @@ export function GithubPreview({ github, text, onRender, scrollRef }: GithubPrevi
 
   return (
     <div className="gh-preview">
-      <div className="edda-preview-notice gh-preview__bar">
-        <div className="gh-preview__status" aria-live="polite">
-          <span className="caption">{state}</span>
-          {budget && <span className="caption">{budget}</span>}
+      {/* The state sits beside the switch it belongs to; the budget and the
+          action take the rest of the row, or a row of their own on a phone. */}
+      <div className="edda-pane-head">
+        {switcher}
+        <span className="gh-head-state" aria-live="polite">
+          {state && (
+            <span
+              className={`gh-state gh-state--${state.tone}`}
+              title={at ? `Rendered by GitHub at ${at}` : undefined}
+            >
+              {state.label}
+            </span>
+          )}
+        </span>
+        <div className="gh-head-meta" aria-live="polite">
+          {budget && rate && (
+            <span className="caption gh-budget" title={budgetLine(rate) ?? undefined}>
+              {budget}
+            </span>
+          )}
+          {offerAgain && (
+            <Button size="sm" onClick={onRender}>
+              Render again
+            </Button>
+          )}
         </div>
-        <Button size="sm" onClick={onRender} disabled={!canRender}>
-          {loading ? 'Rendering…' : html === null ? 'Render with GitHub' : 'Render again'}
-        </Button>
       </div>
-      {status === 'error' && error && (
+
+      {failed && error && (
         <p className="gh-preview__error" role="alert">
           {error}
         </p>
       )}
+
       <div ref={scrollRef} className="gh-preview__scroll" onClick={onClick}>
-        <div className="gh-preview__notes">
-          {html === null && (
-            <p className="gh-preview__lead">See this document as GitHub renders it.</p>
-          )}
-          <p className="caption">{GITHUB_DISCLOSURE}</p>
-          {html !== null && <p className="caption">{GITHUB_ABOUT}</p>}
-        </div>
-        {html !== null && (
+        {html !== null ? (
           <MarkdownPreview surface="github" html={html} className="gh-preview__body" />
+        ) : (
+          <div className="gh-empty">
+            <p className="gh-empty__title">See it the way GitHub renders it</p>
+            <p className="gh-empty__text">
+              GitHub&rsquo;s own Markdown engine renders this document in GitHub&rsquo;s look, so
+              tables, task lists and callouts can be checked against the real thing.
+            </p>
+            <Button onClick={onRender} disabled={loading}>
+              {loading ? 'Rendering…' : 'Render with GitHub'}
+            </Button>
+            <p className="caption">Nothing is sent until you press it.</p>
+          </div>
         )}
+      </div>
+
+      <div className="gh-preview__foot">
+        <p className="caption">{GITHUB_DISCLOSURE}</p>
+        <details className="gh-preview__about">
+          <summary>How it differs from github.com</summary>
+          <p className="caption">{GITHUB_ABOUT}</p>
+        </details>
       </div>
     </div>
   );

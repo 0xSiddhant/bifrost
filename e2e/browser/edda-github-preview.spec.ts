@@ -88,9 +88,10 @@ test.describe('edda github preview', () => {
       await press(page, page.getByRole('button', { name: 'Render with GitHub' }));
       const body = page.locator('.gh-preview .markdown-body');
       await expect(body).toContainText(`GitHub saw ${DOC.length} characters.`);
-      await expect(
-        page.getByText('43 of 60 GitHub requests left this hour on this network.'),
-      ).toBeVisible();
+      await expect(page.locator('.gh-budget')).toHaveText(
+        /^43 of 60 GitHub requests left · resets \d\d:\d\d$/,
+      );
+      await expect(page.locator('.gh-state')).toHaveText(/^Up to date/);
       expect(renders(github)).toHaveLength(1);
       expect(JSON.parse(renders(github)[0]?.body ?? '{}')).toEqual({ text: DOC, mode: 'gfm' });
 
@@ -98,14 +99,16 @@ test.describe('edda github preview', () => {
       await showEditor(page);
       await typeIntoEditor(page, `${DOC}\nMore.\n`);
       await showPreview(page);
-      await expect(page.getByText('Edited since this render.')).toBeVisible();
+      await expect(page.locator('.gh-state')).toHaveText('Edited since this render');
       await expect(body).toContainText(`GitHub saw ${DOC.length} characters.`);
       expect(renders(github)).toHaveLength(1);
 
       await press(page, page.getByRole('button', { name: 'Render again' }));
       await expect(body).toContainText(`GitHub saw ${`${DOC}\nMore.\n`.length} characters.`);
       expect(renders(github)).toHaveLength(2);
-      await expect(page.getByRole('button', { name: 'Render again' })).toBeDisabled();
+      // Up to date again: nothing new to send, so no Render again.
+      await expect(page.locator('.gh-state')).toHaveText(/^Up to date/);
+      await expect(page.getByRole('button', { name: 'Render again' })).toHaveCount(0);
     },
   );
 

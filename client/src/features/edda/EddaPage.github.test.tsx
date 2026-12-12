@@ -47,6 +47,7 @@ vi.mock('../../core/markdown', async (load) => {
 });
 
 import { EddaPage, githubPreviewChunk } from './EddaPage';
+import { shortBudget } from './GithubPreview';
 import { putEddaSeed } from '../../core/eddaSeed';
 import { installTestSession, uninstallTestSession } from '../../core/drafts/testing';
 
@@ -55,6 +56,32 @@ const RESET = Math.floor(Date.UTC(2026, 11, 12, 14, 32) / 1000);
 const DOC = '# Field notes\n\n## Usage\n\nThe bridge holds.\n\n[Jump](#usage)\n';
 const GITHUB_HTML =
   '<h1>Field notes</h1><h2>Usage</h2><p>The bridge holds, says GitHub.</p><p><a href="#usage">Jump</a></p>';
+
+/** A Unix reset time as the header writes it, in this machine's zone. */
+const clock = (seconds: number) => {
+  const at = new Date(seconds * 1000);
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+};
+
+describe('the budget label', () => {
+  const resetAt = new Date(RESET * 1000);
+  it.each([
+    [
+      { limit: 60, remaining: 59, resetAt },
+      `59 of 60 GitHub requests left · resets ${clock(RESET)}`,
+    ],
+    [{ limit: 60, remaining: 0, resetAt }, `No GitHub requests left · resets ${clock(RESET)}`],
+    [{ limit: 60, remaining: 59, resetAt: null }, '59 of 60 GitHub requests left'],
+    [
+      { limit: 60, remaining: 0, resetAt: null },
+      'No GitHub requests left · resets within the hour',
+    ],
+    [{ limit: null, remaining: 1, resetAt: null }, '1 GitHub request left'],
+    [{ limit: 60, remaining: null, resetAt }, null],
+  ])('%o → %j', (rate, label) => {
+    expect(shortBudget(rate)).toBe(label);
+  });
+});
 
 interface Reply {
   status?: number;
@@ -206,12 +233,15 @@ describe('Edda: the GitHub surface', () => {
     const body = container.querySelector('.gh-preview .markdown-body');
     expect(body?.classList.contains('gh-scheme-dark')).toBe(true);
     expect(body?.textContent).toContain('The bridge holds, says GitHub.');
-    expect(container.textContent).toContain("Rendered by GitHub's Markdown API in comment style");
-    expect(container.textContent).toContain(
-      '41 of 60 GitHub requests left this hour on this network.',
+    expect(container.textContent).toContain("GitHub's Markdown API, in comment style");
+    expect(container.querySelector('.gh-budget')?.textContent).toBe(
+      `41 of 60 GitHub requests left · resets ${clock(RESET)}`,
     );
+    const state = container.querySelector('.gh-state');
+    expect(state?.textContent).toBe('Up to date');
+    expect(state?.getAttribute('title')).toMatch(/^Rendered by GitHub at \d\d:\d\d$/);
     // Nothing changed since: another press would spend the budget for nothing.
-    expect(button('Render again').disabled).toBe(true);
+    expect(maybeButton('Render again')).toBeUndefined();
   });
 
   it('marks the render stale after an edit, and Render again sends the new text', async () => {
@@ -222,7 +252,7 @@ describe('Edda: the GitHub surface', () => {
 
     await type('\nA new line.');
     await settle();
-    expect(container.textContent).toContain('Edited since this render.');
+    expect(container.querySelector('.gh-state')?.textContent).toBe('Edited since this render');
     // The old render stays on screen until the visitor asks again.
     expect(container.querySelector('.markdown-body')?.textContent).toContain('says GitHub');
     expect(button('Render again').disabled).toBe(false);
@@ -231,7 +261,8 @@ describe('Edda: the GitHub surface', () => {
     await settle();
     expect(github).toHaveBeenCalledTimes(2);
     expect(sentTexts()[1]).toBe(`${DOC}\nA new line.`);
-    expect(container.textContent).not.toContain('Edited since this render.');
+    expect(container.textContent).not.toContain('Edited since this render');
+    expect(maybeButton('Render again')).toBeUndefined();
   });
 
   it('refuses a document over 400 KB without a request, naming its size', async () => {
@@ -277,8 +308,8 @@ describe('Edda: the GitHub surface', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
       `GitHub's anonymous limit is used up for this network. It resets at ${hhmm}.`,
     );
-    expect(container.textContent).toContain(
-      `No GitHub requests left this hour. It resets at ${hhmm}.`,
+    expect(container.querySelector('.gh-budget')?.textContent).toBe(
+      `No GitHub requests left · resets ${hhmm}`,
     );
   });
 

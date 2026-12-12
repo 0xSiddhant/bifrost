@@ -591,6 +591,27 @@ export function EddaPage() {
     );
   }
 
+  // The pane's header leads with this on either surface (PLAN-46).
+  const surfaceSwitch = (
+    <div className="rune-viewtoggle edda-surfacetoggle" role="group" aria-label="Preview surface">
+      {(['bifrost', 'github'] as const).map((each) => (
+        <button
+          key={each}
+          type="button"
+          aria-pressed={surface === each}
+          className={`rune-viewtoggle__btn${surface === each ? ' is-active' : ''}`}
+          title={
+            each === 'github'
+              ? 'Show the document as GitHub renders it (sends nothing until you press Render)'
+              : "Bifrost's live preview"
+          }
+          onClick={() => setSurface(each)}
+        >
+          {each === 'github' ? 'GitHub' : 'Bifrost'}
+        </button>
+      ))}
+    </div>
+  );
   const preview = (
     <MarkdownPreview
       ref={previewRef}
@@ -800,57 +821,42 @@ export function EddaPage() {
               )}
               {previewVisible && (
                 <div className="edda-preview-wrap">
-                  <div
-                    className="rune-viewtoggle edda-surfacetoggle"
-                    role="group"
-                    aria-label="Preview surface"
-                  >
-                    {(['bifrost', 'github'] as const).map((each) => (
-                      <button
-                        key={each}
-                        type="button"
-                        aria-pressed={surface === each}
-                        className={`rune-viewtoggle__btn${surface === each ? ' is-active' : ''}`}
-                        title={
-                          each === 'github'
-                            ? 'Show the document as GitHub renders it (sends nothing until you press Render)'
-                            : "Bifrost's live preview"
-                        }
-                        onClick={() => setSurface(each)}
-                      >
-                        {each === 'github' ? 'GitHub' : 'Bifrost'}
-                      </button>
-                    ))}
-                  </div>
                   {surface === 'bifrost' ? (
                     <>
-                      {previewStale && (
-                        <div className="edda-preview-notice">
-                          <span className="caption">
-                            {overLiveThreshold
-                              ? 'Large document — live preview is off.'
-                              : 'Preview paused.'}
-                          </span>
-                          <Button size="sm" onClick={() => renderNow(text)}>
-                            Refresh preview
-                          </Button>
-                        </div>
-                      )}
+                      <div className="edda-pane-head">
+                        {surfaceSwitch}
+                        {previewStale && (
+                          <div className="edda-pane-head__end">
+                            <span className="caption">
+                              {overLiveThreshold
+                                ? 'Large document — live preview is off.'
+                                : 'Preview paused.'}
+                            </span>
+                            <Button size="sm" onClick={() => renderNow(text)}>
+                              Refresh preview
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                       {preview}
                     </>
                   ) : (
                     <ChunkBoundary onChunkError={githubChunkFailed}>
                       <Suspense
                         fallback={
-                          <p className="edda-preview-loading caption">
-                            Loading the GitHub preview…
-                          </p>
+                          <div className="edda-pane-head">
+                            {surfaceSwitch}
+                            <span className="edda-pane-head__end caption">
+                              Loading the GitHub preview…
+                            </span>
+                          </div>
                         }
                       >
                         <GithubSurface
                           github={github}
                           text={text}
                           onRender={renderWithGithub}
+                          switcher={surfaceSwitch}
                           scrollRef={setGithubScroller}
                         />
                       </Suspense>
