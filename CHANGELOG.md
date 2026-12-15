@@ -1,6 +1,26 @@
 # Changelog
 
 
+## v2.3.3
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.2...v2.3.3)
+
+### 🩹 Fixes
+
+- Bump protobufjs from 7.6.5 to 7.6.6 ([#143](https://github.com/0xSiddhant/bifrost/pull/143))
+
+### ✅ Tests
+
+- **e2e:** Print what the page showed when a journey fails ([#136](https://github.com/0xSiddhant/bifrost/pull/136))
+
+### 🤖 CI
+
+- **ops:** Have dependabot open security fixes as pull requests ([#135](https://github.com/0xSiddhant/bifrost/pull/135))
+
+### ❤️ Contributors
+
+- 0xSiddhant
+
 ## v2.3.2
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.1...v2.3.2)
