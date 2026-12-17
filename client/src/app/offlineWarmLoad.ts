@@ -25,7 +25,16 @@ export type WarmLoaders = Record<string, () => Promise<unknown>>;
 export const WARM_LOADERS: WarmLoaders = {
   // The whole Diagon Alley tool set is one chunk (PLAN-18), which is why the
   // registry is page-level: a per-tool entry would fetch exactly the same file.
-  toolbox: () => import('../features/toolbox/ToolBody'),
+  // Boilerplate's two panes carry its bundled data in chunks of their own
+  // (PLAN-47); a snapshot is only worth having offline if it is in the tab, so
+  // the toolbox warms them with it. The same specifiers as the panes' `lazy()`,
+  // so these are the very modules the tool renders.
+  toolbox: () =>
+    Promise.all([
+      import('../features/toolbox/ToolBody'),
+      import('../features/toolbox/tools/boilerplate/GitignorePane'),
+      import('../features/toolbox/tools/boilerplate/LicensePane'),
+    ]),
   runestone: () => import('../features/runestone/RunestonePage'),
   groot: () => import('../features/groot/GrootPage'),
   atlas: () => import('../features/atlas/AtlasPage'),
