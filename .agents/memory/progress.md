@@ -5,7 +5,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 ## Now
 
 - **Latest release:** `v2.3.3` (2026-12-15).
-- **Last plan:** PLAN-47, the Boilerplate tool: `.gitignore` and licence files from a bundled snapshot of GitHub's data (#147).
+- **Last plan:** PLAN-47, the Boilerplate tool: `.gitignore` and licence files from a bundled snapshot of GitHub's data (#149).
 - **Next:** no numbered plan is drafted. PLAN-99's backlog rows become numbered plans when scheduled.
 
 ## Plans
@@ -59,7 +59,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 44 | Runestone JSONL | done | #127 |
 | 45 | GitHub import: a From URL action in four editors | done | #139 |
 | 46 | Edda GitHub preview and callouts | done | #140 |
-| 47 | Boilerplate: `.gitignore` and licence tool | done | #147 |
+| 47 | Boilerplate: `.gitignore` and licence tool | done | #149 |
 | 99 | Future backlog | reference | |
 
 Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's named after the script (#138); drafts that survive a discarded tab, offered to a new tab at once (#141).
