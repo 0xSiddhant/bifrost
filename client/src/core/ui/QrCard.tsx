@@ -47,6 +47,7 @@ export function QrCard({ text, size = 240, label, downloadName }: QrCardProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
   const [themeTick, setThemeTick] = useState(0);
+  const drawSequenceRef = useRef(0);
 
   // Redraw when the theme flips — the palette lives on <html data-theme>.
   useEffect(() => {
@@ -60,10 +61,20 @@ export function QrCard({ text, size = 240, label, downloadName }: QrCardProps) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !text) return;
-    renderQr(canvas, text, size)
-      .then(() => setFailed(false))
-      .catch(() => setFailed(true));
+    if (!canvas || !text) {
+      setFailed(false);
+      return;
+    }
+
+    const drawSequence = ++drawSequenceRef.current;
+    setFailed(false);
+    renderQr(canvas, text, size, () => drawSequenceRef.current === drawSequence)
+      .then(() => {
+        if (drawSequenceRef.current === drawSequence) setFailed(false);
+      })
+      .catch(() => {
+        if (drawSequenceRef.current === drawSequence) setFailed(true);
+      });
   }, [text, size, themeTick]);
 
   if (!text) {
@@ -73,14 +84,6 @@ export function QrCard({ text, size = 240, label, downloadName }: QrCardProps) {
       </div>
     );
   }
-  if (failed) {
-    return (
-      <div className="qr-box">
-        <span className="caption">Too much text for one QR code — trim it down.</span>
-      </div>
-    );
-  }
-
   const downloadPng = () => {
     const canvas = canvasRef.current;
     if (!canvas || !downloadName) return;
@@ -94,12 +97,18 @@ export function QrCard({ text, size = 240, label, downloadName }: QrCardProps) {
     <div className="qr-card">
       <div className="qr-frame">
         <canvas
+          key={`${text}-${size}-${themeTick}`}
           ref={canvasRef}
           className="qr-canvas"
           style={{ width: size, height: size }}
           role="img"
           aria-label={label ?? `QR code for ${text}`}
         />
+        {failed && (
+          <div className="qr-box qr-failure-box" role="status">
+            <span className="caption">Too much text for one QR code — trim it down.</span>
+          </div>
+        )}
       </div>
       {downloadName && (
         <Button variant="ghost" size="sm" onClick={downloadPng}>
@@ -134,7 +143,12 @@ const QUIET_ZONE_MODULES = 2;
 const LABEL_WIDTH = 0.5;
 const LABEL_HEIGHT = 0.15;
 
-async function renderQr(canvas: HTMLCanvasElement, text: string, size: number): Promise<void> {
+async function renderQr(
+  canvas: HTMLCanvasElement,
+  text: string,
+  size: number,
+  isCurrent: () => boolean,
+): Promise<void> {
   const palette = readPalette();
   const qr = QRCode.create(text, { errorCorrectionLevel: 'H' });
   const moduleCount = qr.modules.size;
@@ -174,7 +188,7 @@ async function renderQr(canvas: HTMLCanvasElement, text: string, size: number): 
   ctx.fillStyle = gradient;
   ctx.fill(modules);
 
-  await drawWordmark(ctx, w, palette);
+  await drawWordmark(ctx, w, palette, isCurrent);
 }
 
 /** The app wordmark — Space Grotesk bold with the bridge gradient — inside the carved band. */
@@ -182,6 +196,7 @@ async function drawWordmark(
   ctx: CanvasRenderingContext2D,
   w: number,
   palette: QrPalette,
+  isCurrent: () => boolean,
 ): Promise<void> {
   const bandHeight = w * LABEL_HEIGHT;
   const maxWidth = w * LABEL_WIDTH * 0.92;
@@ -190,6 +205,7 @@ async function drawWordmark(
   const fontFor = (px: number) => `700 ${px}px 'Space Grotesk', system-ui, sans-serif`;
   // Self-hosted font may not be in the font cache yet on first paint.
   await document.fonts.load(fontFor(fontSize)).catch(() => undefined);
+  if (!isCurrent()) return;
 
   ctx.save();
   ctx.font = fontFor(fontSize);
