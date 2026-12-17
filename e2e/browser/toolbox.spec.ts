@@ -4,9 +4,11 @@ import { routes } from '../support/journey.js';
 import type { Locator, Page } from '@playwright/test';
 
 /**
- * Journey 13 — Diagon Alley: each of the 13 toolbox tools opens in place and
+ * Journey 13 — Diagon Alley: each of the 14 toolbox tools opens in place and
  * computes one known sample. Pure client compute, so every expected value is
- * fixed by its standard (RFC 4648 Base64, FIPS 180-4 SHA-256, …).
+ * fixed by its standard (RFC 4648 Base64, FIPS 180-4 SHA-256, …) or by the
+ * snapshot bundled with the page (Boilerplate, PLAN-47). The guard fails any
+ * request to another host, so these also prove Boilerplate contacts nothing.
  */
 
 async function openTool(page: Page, id: string, title: string): Promise<Locator> {
@@ -168,4 +170,87 @@ test.describe('toolbox', () => {
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
   });
+
+  test(
+    'Boilerplate combines .gitignore templates in the order picked',
+    routes('/diagon-alley/:toolId'),
+    async ({ page }) => {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      const panel = await openTool(page, 'boilerplate', 'Boilerplate');
+      const filter = panel.getByLabel('Filter templates');
+      for (const [query, name] of [
+        ['swift', 'Swift'],
+        ['macos', 'macOS'],
+        ['xcode', 'Xcode'],
+      ] as const) {
+        await filter.fill(query);
+        await panel.getByRole('checkbox', { name, exact: true }).check();
+      }
+      // Typing narrows the list; picking kept the order of the clicks.
+      await expect(panel.getByRole('checkbox')).toHaveCount(1);
+      await expect(
+        panel.getByRole('list', { name: 'Picked templates, in order' }).getByRole('listitem'),
+      ).toHaveText(['Swift', 'macOS', 'Xcode']);
+
+      const output = panel.getByRole('region', { name: 'The combined .gitignore' });
+      const text = (await output.textContent()) ?? '';
+      expect(text.match(/^### .+ ###$/gm)).toEqual([
+        '### Swift ###',
+        '### macOS ###',
+        '### Xcode ###',
+      ]);
+      // Never de-duplicated: Swift and Xcode both ignore xcuserdata/.
+      expect(text.match(/^xcuserdata\/$/gm)).toHaveLength(2);
+
+      await panel.getByRole('button', { name: 'Copy', exact: true }).click();
+      await expect(page.getByText('Copied the .gitignore')).toBeVisible();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      expect(copied.match(/^### .+ ###$/gm)).toEqual(text.match(/^### .+ ###$/gm));
+
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        panel.getByRole('button', { name: 'Download' }).click(),
+      ]);
+      // Chromium drops a leading dot from any download; the pane says so.
+      expect(download.suggestedFilename()).toBe('gitignore');
+      expect((await downloadBytes(download)).toString('utf8')).toBe(text);
+      await expect(panel.getByText(/rename it/)).toBeVisible();
+    },
+  );
+
+  test(
+    'Boilerplate fills a licence as GitHub does, and says what it leaves',
+    routes('/diagon-alley/:toolId'),
+    async ({ page }) => {
+      const panel = await openTool(page, 'boilerplate', 'Boilerplate');
+      await panel.getByRole('button', { name: 'License', exact: true }).click();
+      const licence = panel.getByRole('combobox', { name: 'License' });
+      await expect(licence).toHaveValue('mit');
+
+      const unfilled = panel.locator('.boil-unfilled');
+      await expect(unfilled).toHaveText(/^Not filled in yet: copyright holder\./);
+      await panel.getByLabel('Year').fill('2024');
+      await panel.getByLabel('Copyright holder').fill('Ada Lovelace');
+      const text = panel.getByRole('region', { name: 'The MIT License text' });
+      await expect(text).toContainText('Copyright (c) 2024 Ada Lovelace');
+      await expect(unfilled).toHaveText('');
+
+      // GitHub's wording, as information only.
+      await expect(panel.getByRole('heading', { name: 'Permissions' })).toBeVisible();
+      await expect(panel.getByText('Commercial use', { exact: true })).toBeVisible();
+      await expect(panel.getByText(/not legal advice/)).toBeVisible();
+
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        panel.getByRole('button', { name: 'Download' }).click(),
+      ]);
+      expect(download.suggestedFilename()).toBe('LICENSE');
+      expect((await downloadBytes(download)).toString('utf8')).toContain('2024 Ada Lovelace');
+
+      // Apache's own placeholders are for source-file notices: left, and named.
+      await licence.selectOption('apache-2.0');
+      await expect(panel.getByLabel('Year')).toHaveCount(0);
+      await expect(panel.getByText(/^Left as published:/)).toContainText('[yyyy]');
+    },
+  );
 });
