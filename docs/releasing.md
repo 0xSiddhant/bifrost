@@ -7,6 +7,9 @@ edit versions or the changelog yourself.
 ## The normal flow
 
 1. Land your work on `develop` via PRs as usual (conventional commits).
+   Before a release, run `./bifrost boilerplate` to refresh the Boilerplate
+   tool's `.gitignore` templates and licences, review the diff, and land it the
+   same way ([boilerplate.md](boilerplate.md)).
 2. When you're ready to ship, open a **`develop` → `main`** PR and merge it
    (a merge commit is fine).
 3. The push to `main` triggers `release.yml`, which — untouched by humans —:
