@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v2.3.4
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.3...v2.3.4)
+
+### 🩹 Fixes
+
+- Bump semver from 7.8.5 to 7.8.6 ([#148](https://github.com/0xSiddhant/bifrost/pull/148))
+
+### 🏡 Chore
+
+- Bump vite from 8.3.5 to 8.4.4 ([#146](https://github.com/0xSiddhant/bifrost/pull/146))
+
 ## v2.3.3
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.2...v2.3.3)

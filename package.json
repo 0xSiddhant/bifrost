@@ -1,6 +1,6 @@
 {
   "name": "bifrost",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "private": true,
   "description": "LAN-only file transfer & sync hub — your devices, connected by the rainbow bridge",
   "license": "MIT",
