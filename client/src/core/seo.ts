@@ -47,7 +47,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
     path: '/diagon-alley',
     title: 'Developer utilities: Base64, JWT, UUID, cron and more | Bifrost',
     description:
-      'Quick developer utilities: Base64, URL encoding, UUID v4 and v7, Unix time, JWT decoding, colour contrast, CIDR, cron, passwords, SHA-256 and QR codes.',
+      'Quick developer utilities: Base64, URL encoding, UUID v4 and v7, Unix time, JWT decoding, colour contrast, CIDR, cron, passwords, SHA-256, QR codes and .gitignore files.',
     heading: 'Developer utilities',
   },
   {
@@ -163,6 +163,11 @@ export const SEO_PAGES: readonly SeoPage[] = [
     'hash',
     'SHA-256 hash generator',
     "Digest text with SHA-256 using your browser's own Web Crypto.",
+  ),
+  tool(
+    'boilerplate',
+    'Free .gitignore and LICENSE file generator',
+    "Combine GitHub's .gitignore templates for your languages, OS and editor, or fill in an MIT, Apache, GPL or other licence. It all runs in your browser.",
   ),
 ];
 

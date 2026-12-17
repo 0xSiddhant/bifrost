@@ -6,6 +6,7 @@ import {
   ClockIcon,
   CodeIcon,
   DropletIcon,
+  FileIcon,
   FingerprintIcon,
   GaugeIcon,
   KeyIcon,
@@ -175,6 +176,15 @@ export const TOOLS: ToolCard[] = [
      * card beats bundling a JS SHA-256 to paper over it.
      */
     supported: () => Boolean(globalThis.crypto?.subtle),
+  },
+  {
+    // PLAN-47. Last, so no card before it changes colour.
+    id: 'boilerplate',
+    title: 'Boilerplate',
+    hint: '.gitignore and LICENSE files, ready to commit',
+    icon: <FileIcon size={22} />,
+    module: 'toolbox',
+    layout: 'full',
   },
 ];
 

@@ -34,7 +34,7 @@ describe('ToolBody', () => {
   const expanding = TOOLS.filter((tool) => !tool.to);
 
   it('covers every expanding tool in the registry', () => {
-    expect(expanding.length).toBe(13);
+    expect(expanding.length).toBe(14);
   });
 
   for (const tool of expanding) {

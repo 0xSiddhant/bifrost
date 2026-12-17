@@ -32,11 +32,13 @@ describe('TOOLS', () => {
     expect(byId.get('portkey')?.module).toBe('portkey');
   });
 
-  it('holds every tool both parts of PLAN-18 specified, in the plan order', () => {
+  it('holds every tool PLAN-18 and PLAN-47 specified, in the plan order', () => {
     expect(TOOLS.map((tool) => tool.id)).toEqual([
       'nimbus', 'portkey',
       'qr', 'base64', 'uuid', 'epoch',
       'url', 'bytes', 'jwt', 'iris', 'cidr', 'case', 'secret', 'cron', 'hash',
+      // PLAN-47, last so every card before it keeps its colour.
+      'boilerplate',
     ]);
   });
 
