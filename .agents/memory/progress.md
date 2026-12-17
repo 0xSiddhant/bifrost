@@ -4,7 +4,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 
 ## Now
 
-- **Latest release:** `v2.3.3` (2026-12-15).
+- **Latest release:** `v2.3.4` (2026-12-17).
 - **Last plan:** PLAN-47, the Boilerplate tool: `.gitignore` and licence files from a bundled snapshot of GitHub's data (#149).
 - **Next:** no numbered plan is drafted. PLAN-99's backlog rows become numbered plans when scheduled.
 
