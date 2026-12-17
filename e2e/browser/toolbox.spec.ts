@@ -174,8 +174,12 @@ test.describe('toolbox', () => {
   test(
     'Boilerplate combines .gitignore templates in the order picked',
     routes('/diagon-alley/:toolId'),
-    async ({ page }) => {
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    async ({ page, browserName }) => {
+      // Chromium gives the page a real clipboard on request. Playwright's WebKit
+      // knows no `clipboard-write` permission (granting it throws), and the app
+      // copies through its fallback there, so only the notification is checked.
+      const chromium = browserName === 'chromium';
+      if (chromium) await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
       const panel = await openTool(page, 'boilerplate', 'Boilerplate');
       const filter = panel.getByLabel('Filter templates');
       for (const [query, name] of [
@@ -204,15 +208,18 @@ test.describe('toolbox', () => {
 
       await panel.getByRole('button', { name: 'Copy', exact: true }).click();
       await expect(page.getByText('Copied the .gitignore')).toBeVisible();
-      const copied = await page.evaluate(() => navigator.clipboard.readText());
-      expect(copied.match(/^### .+ ###$/gm)).toEqual(text.match(/^### .+ ###$/gm));
+      if (chromium) {
+        const copied = await page.evaluate(() => navigator.clipboard.readText());
+        expect(copied.match(/^### .+ ###$/gm)).toEqual(text.match(/^### .+ ###$/gm));
+      }
 
       const [download] = await Promise.all([
         page.waitForEvent('download'),
         panel.getByRole('button', { name: 'Download' }).click(),
       ]);
-      // Chromium drops a leading dot from any download; the pane says so.
-      expect(download.suggestedFilename()).toBe('gitignore');
+      // Chromium drops a leading dot from any download (measured), which the
+      // pane says; WebKit may keep it. The bytes are the file either way.
+      expect(download.suggestedFilename()).toMatch(chromium ? /^gitignore$/ : /^\.?gitignore$/);
       expect((await downloadBytes(download)).toString('utf8')).toBe(text);
       await expect(panel.getByText(/rename it/)).toBeVisible();
     },
