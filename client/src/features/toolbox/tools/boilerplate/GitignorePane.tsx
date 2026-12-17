@@ -157,7 +157,12 @@ export function GitignorePane() {
           </Button>
         </div>
         {text ? (
-          <pre className="boil-output mono" tabIndex={0} aria-label="The combined .gitignore">
+          <pre
+            className="boil-output mono"
+            role="region"
+            tabIndex={0}
+            aria-label="The combined .gitignore"
+          >
             {text}
           </pre>
         ) : (

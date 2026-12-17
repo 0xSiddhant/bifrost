@@ -170,7 +170,12 @@ export function LicensePane() {
             ? `Not filled in yet: ${listOf(unfilled)}. The text keeps ${unfilled.map((field) => `[${field}]`).join(', ')} until you do.`
             : ''}
         </p>
-        <pre className="boil-output mono" tabIndex={0} aria-label={`The ${license.name} text`}>
+        <pre
+          className="boil-output mono"
+          role="region"
+          tabIndex={0}
+          aria-label={`The ${license.name} text`}
+        >
           {text}
         </pre>
         {leftovers.length > 0 && (
