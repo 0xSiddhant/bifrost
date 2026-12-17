@@ -44,9 +44,13 @@ class Refusal extends Error {}
 
 function clone(repo: string, into: string): string {
   try {
-    execFileSync('git', ['clone', '--depth', '1', '--quiet', `https://github.com/${repo}.git`, into], {
-      stdio: ['ignore', 'ignore', 'pipe'],
-    });
+    execFileSync(
+      'git',
+      ['clone', '--depth', '1', '--quiet', `https://github.com/${repo}.git`, into],
+      {
+        stdio: ['ignore', 'ignore', 'pipe'],
+      },
+    );
     return execFileSync('git', ['-C', into, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   } catch (error) {
     const stderr = (error as { stderr?: Buffer }).stderr?.toString().trim();
@@ -77,17 +81,27 @@ function readTemplates(root: string): GitignoreTemplate[] {
     .sort((a, b) => byCodePoint(a.id, b.id));
 }
 
-function generate(work: string, today: string): { gitignore: string; licenses: string; report: string[] } {
+function generate(
+  work: string,
+  today: string,
+): { gitignore: string; licenses: string; report: string[] } {
   const gitignoreDir = path.join(work, 'gitignore');
   const gitignoreCommit = clone(GITIGNORE_REPO, gitignoreDir);
-  const gitignoreLicense = gitignoreRepoLicense(fs.readFileSync(path.join(gitignoreDir, 'LICENSE'), 'utf8'));
-  if (!gitignoreLicense) throw new Refusal(`${GITIGNORE_REPO}'s LICENSE is no longer CC0: the owner decides`);
+  const gitignoreLicense = gitignoreRepoLicense(
+    fs.readFileSync(path.join(gitignoreDir, 'LICENSE'), 'utf8'),
+  );
+  if (!gitignoreLicense)
+    throw new Refusal(`${GITIGNORE_REPO}'s LICENSE is no longer CC0: the owner decides`);
 
   const catalogueDir = path.join(work, 'choosealicense');
   const catalogueCommit = clone(CATALOGUE_REPO, catalogueDir);
-  const catalogueLicense = catalogueContentLicense(fs.readFileSync(path.join(catalogueDir, 'README.md'), 'utf8'));
+  const catalogueLicense = catalogueContentLicense(
+    fs.readFileSync(path.join(catalogueDir, 'README.md'), 'utf8'),
+  );
   if (!catalogueLicense) {
-    throw new Refusal(`${CATALOGUE_REPO}'s README no longer says its content is CC BY 3.0: the owner decides`);
+    throw new Refusal(
+      `${CATALOGUE_REPO}'s README no longer says its content is CC BY 3.0: the owner decides`,
+    );
   }
 
   const gitignore: GitignoreData = {
@@ -103,7 +117,9 @@ function generate(work: string, today: string): { gitignore: string; licenses: s
     licenses: fs
       .readdirSync(licenseDir)
       .filter((name) => name.endsWith('.txt'))
-      .map((name) => licenseFromFile(name.slice(0, -4), fs.readFileSync(path.join(licenseDir, name), 'utf8')))
+      .map((name) =>
+        licenseFromFile(name.slice(0, -4), fs.readFileSync(path.join(licenseDir, name), 'utf8')),
+      )
       .sort((a, b) => byCodePoint(a.key, b.key)),
   };
 
@@ -116,14 +132,18 @@ function generate(work: string, today: string): { gitignore: string; licenses: s
   };
   for (const [name, text] of Object.entries(files)) {
     for (const hit of scanNeedles(text)) {
-      problems.push(`${name}.json line ${hit.line}: "${hit.needle}" would fail the standalone guard (…${hit.text}…)`);
+      problems.push(
+        `${name}.json line ${hit.line}: "${hit.needle}" would fail the standalone guard (…${hit.text}…)`,
+      );
     }
   }
-  if (problems.length > 0) throw new Refusal(`the snapshot is not valid:\n  ${problems.join('\n  ')}`);
+  if (problems.length > 0)
+    throw new Refusal(`the snapshot is not valid:\n  ${problems.join('\n  ')}`);
 
   const size = (text: string) =>
     `${(Buffer.byteLength(text) / 1024).toFixed(0)} KB, ${(gzipSync(text, { level: 9 }).length / 1024).toFixed(0)} KB gzipped`;
-  const groups = (group: GitignoreTemplate['group']) => templates.filter((t) => t.group === group).length;
+  const groups = (group: GitignoreTemplate['group']) =>
+    templates.filter((t) => t.group === group).length;
   const report = [
     `gitignore.json: ${templates.length} templates (${groups('root')} root, ${groups('global')} Global/) from ${GITIGNORE_REPO} @ ${gitignoreCommit.slice(0, 7)}; ${size(files.gitignore)}`,
     `licenses.json: ${licenseList.length} licences (${licenseList.filter((l) => l.featured).length} featured) from ${CATALOGUE_REPO} @ ${catalogueCommit.slice(0, 7)}; ${size(files.licenses)}`,
@@ -156,7 +176,9 @@ try {
   const { report, ...files } = generate(work, new Date().toISOString().slice(0, 10));
   writeBoth(files);
   for (const line of report) console.log(line);
-  console.log(`wrote ${path.relative(process.cwd(), OUT_DIR)}/{gitignore,licenses}.json — review the diff, then commit`);
+  console.log(
+    `wrote ${path.relative(process.cwd(), OUT_DIR)}/{gitignore,licenses}.json — review the diff, then commit`,
+  );
 } catch (error) {
   if (!(error instanceof Refusal || error instanceof SourceError)) throw error;
   console.error(`boilerplate: ${error.message}\nThe committed files are unchanged.`);

@@ -33,13 +33,19 @@ describe('serializeSnapshot', () => {
     const text = serializeSnapshot(head, 'templates', TEMPLATES);
     expect(JSON.parse(text)).toEqual({ ...head, templates: TEMPLATES });
     const lines = text.split('\n');
-    expect(lines[0]).toBe('{"generatedAt":"2026-12-17","source":{"repo":"github\\/gitignore"},"templates":[');
-    expect(lines.slice(1, 4).map((line) => JSON.parse(line.replace(/,$/, '')) as unknown)).toEqual(TEMPLATES);
+    expect(lines[0]).toBe(
+      '{"generatedAt":"2026-12-17","source":{"repo":"github\\/gitignore"},"templates":[',
+    );
+    expect(lines.slice(1, 4).map((line) => JSON.parse(line.replace(/,$/, '')) as unknown)).toEqual(
+      TEMPLATES,
+    );
     expect(lines.slice(4)).toEqual([']}', '']);
   });
 
   it('is the same text every time for the same data', () => {
-    expect(serializeSnapshot(head, 'templates', TEMPLATES)).toBe(serializeSnapshot(head, 'templates', TEMPLATES));
+    expect(serializeSnapshot(head, 'templates', TEMPLATES)).toBe(
+      serializeSnapshot(head, 'templates', TEMPLATES),
+    );
   });
 
   it('writes an empty list and an empty head as valid JSON', () => {

@@ -94,7 +94,7 @@ describe('the source licences', () => {
     expect(gitignoreRepoLicense('MIT License\n')).toBeNull();
   });
 
-  it("accepts the catalogue only while its README says the content is CC BY 3.0", () => {
+  it('accepts the catalogue only while its README says the content is CC BY 3.0', () => {
     const readme =
       'The content of this project itself is licensed under the [Creative Commons Attribution 3.0 Unported license](https://creativecommons.org/licenses/by/3.0/), and the code under MIT.';
     expect(catalogueContentLicense(readme)).toBe('CC-BY-3.0');
@@ -117,7 +117,7 @@ describe('licenseFromFile', () => {
     });
   });
 
-  it('keeps a body\'s leading indentation and ends it with one newline', () => {
+  it("keeps a body's leading indentation and ends it with one newline", () => {
     const indented = MIT.replace('MIT License\n\nCopyright', '        Apache License\n\nCopyright');
     expect(licenseFromFile('x', indented).body.startsWith('        Apache License\n')).toBe(true);
   });
@@ -137,7 +137,9 @@ describe('licenseFromFile', () => {
   it('refuses a file without front matter, without a title or without text', () => {
     expect(() => licenseFromFile('a', 'MIT License\n')).toThrow(SourceError);
     expect(() => licenseFromFile('b', MIT.replace('title: MIT License\n', ''))).toThrow(/title/);
-    expect(() => licenseFromFile('c', MIT.slice(0, MIT.lastIndexOf('---\n') + 4))).toThrow(/no licence text/);
+    expect(() => licenseFromFile('c', MIT.slice(0, MIT.lastIndexOf('---\n') + 4))).toThrow(
+      /no licence text/,
+    );
   });
 });
 
@@ -156,10 +158,22 @@ limitations:
   tag: patent-use
 `;
 
-  it('reads each kind with GitHub\'s label and meaning', () => {
+  it("reads each kind with GitHub's label and meaning", () => {
     expect(rulesFromYaml(RULES)).toEqual({
-      permissions: [{ key: 'commercial-use', label: 'Commercial use', description: 'May be used commercially.' }],
-      conditions: [{ key: 'include-copyright', label: 'License and copyright notice', description: 'Include the notice.' }],
+      permissions: [
+        {
+          key: 'commercial-use',
+          label: 'Commercial use',
+          description: 'May be used commercially.',
+        },
+      ],
+      conditions: [
+        {
+          key: 'include-copyright',
+          label: 'License and copyright notice',
+          description: 'Include the notice.',
+        },
+      ],
       limitations: [{ key: 'patent-use', label: 'Patent use', description: 'No patent rights.' }],
     });
   });
@@ -172,10 +186,12 @@ limitations:
 
 describe('scanPlaceholders', () => {
   it("names GitHub's fields in GitHub's order, and lists other bracketed tokens", () => {
-    expect(scanPlaceholders('(c) [year] [fullname] for [project] at [projecturl] [email]')).toEqual({
-      fields: ['fullname', 'email', 'project', 'year', 'projecturl'],
-      others: [],
-    });
+    expect(scanPlaceholders('(c) [year] [fullname] for [project] at [projecturl] [email]')).toEqual(
+      {
+        fields: ['fullname', 'email', 'project', 'year', 'projecturl'],
+        others: [],
+      },
+    );
     expect(scanPlaceholders('Copyright [yyyy] [name of copyright owner]')).toEqual({
       fields: [],
       others: ['name of copyright owner', 'yyyy'],
@@ -183,6 +199,9 @@ describe('scanPlaceholders', () => {
   });
 
   it('finds nothing in a licence without placeholders', () => {
-    expect(scanPlaceholders('This is free and unencumbered software.')).toEqual({ fields: [], others: [] });
+    expect(scanPlaceholders('This is free and unencumbered software.')).toEqual({
+      fields: [],
+      others: [],
+    });
   });
 });

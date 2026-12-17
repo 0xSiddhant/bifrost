@@ -106,7 +106,8 @@ function text(value: unknown, where: string): string {
 export function licenseFromFile(key: string, fileText: string): LicenseRecord {
   const where = `_licenses/${key}.txt`;
   const { meta, body } = splitFrontMatter(fileText, where);
-  if (typeof meta !== 'object' || meta === null) throw new SourceError(`${where}: empty front matter`);
+  if (typeof meta !== 'object' || meta === null)
+    throw new SourceError(`${where}: empty front matter`);
   const fields = meta as Record<string, unknown>;
   const spdx = fields['spdx-id'];
   const trimmed = body.replace(/^\n+/, '').replace(/\s+$/, '');
@@ -134,7 +135,8 @@ export function rulesFromYaml(yamlText: string): Record<RuleKind, LicenseRule[]>
     if (!Array.isArray(list)) throw new SourceError(`rules.yml: no ${kind} list`);
     return list.map((entry: unknown, index) => {
       const where = `rules.yml ${kind}[${index}]`;
-      if (typeof entry !== 'object' || entry === null) throw new SourceError(`${where}: not a rule`);
+      if (typeof entry !== 'object' || entry === null)
+        throw new SourceError(`${where}: not a rule`);
       const rule = entry as Record<string, unknown>;
       return {
         key: text(rule.tag, `${where} tag`),
@@ -143,7 +145,11 @@ export function rulesFromYaml(yamlText: string): Record<RuleKind, LicenseRule[]>
       };
     });
   };
-  return { permissions: read('permissions'), conditions: read('conditions'), limitations: read('limitations') };
+  return {
+    permissions: read('permissions'),
+    conditions: read('conditions'),
+    limitations: read('limitations'),
+  };
 }
 
 /**

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GitignoreData, LicenseData, LicenseRecord } from '../../client/src/features/toolbox/data/types.js';
+import type {
+  GitignoreData,
+  LicenseData,
+  LicenseRecord,
+} from '../../client/src/features/toolbox/data/types.js';
 import { MIN_LICENSES, MIN_TEMPLATES, validateGitignore, validateLicenses } from './validate.js';
 
 const COMMIT = 'a'.repeat(40);
@@ -15,7 +19,11 @@ function gitignore(): GitignoreData {
   for (let i = templates.length; i < MIN_TEMPLATES; i += 1) {
     templates.push({ id: `T${i}`, name: `T${i}`, group: 'root', body: 'x\n' });
   }
-  return { generatedAt: '2026-12-17', source: { repo: 'github/gitignore', commit: COMMIT, license: 'CC0-1.0' }, templates };
+  return {
+    generatedAt: '2026-12-17',
+    source: { repo: 'github/gitignore', commit: COMMIT, license: 'CC0-1.0' },
+    templates,
+  };
 }
 
 function license(key: string, over: Partial<LicenseRecord> = {}): LicenseRecord {
