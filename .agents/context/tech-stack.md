@@ -25,6 +25,7 @@ Chosen tools and why. Do not swap one without a line in `memory/decisions.md`. V
 | Markdown | marked + highlight.js + DOMPurify; Mermaid lazy | One pure renderer for every surface |
 | GitHub import and preview | GitHub's public REST API from the browser (`fetch`, anonymous), no dependency | Works on the hub and the standalone site alike; no hub-side fetcher to secure; the 60-an-hour limit falls on each visitor's network |
 | GitHub's look (Edda's GitHub preview) | `github-markdown-css` 5.9.0, MIT, **vendored** in `features/edda/github-markdown.css`, palettes re-keyed to the theme's mode | No package in the audit, cannot change under a lockfile bump; loads only with the lazy surface |
+| Boilerplate data | A snapshot of `github/gitignore` and `github/choosealicense.com`, cloned by `./bifrost boilerplate` and bundled as escaped JSON; no dependency (YAML front matter read with the client's `yaml`) | Offline, no rate limit, nothing leaves the page; the catalogue is what GitHub's licences API is built from |
 | Unified diff | `diff` (jsdiff) | Real `.patch` files with hunks and headers |
 | Zip streaming | `archiver` | Streams a folder zip into the response, no buffer |
 | Brotli | Node's built-in `zlib`, server side | Browsers' `CompressionStream` has no Brotli |

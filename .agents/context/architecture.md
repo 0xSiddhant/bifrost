@@ -76,6 +76,14 @@ Two features call `api.github.com` from the visitor's browser, directly and anon
 - **`core/github/`:** `request.ts` is the only `fetch` to GitHub (no credentials, no referrer, a 15 s timeout, the body read under a cap, typed `GithubError`s whose messages are the visitor's words); `url.ts` parses links with exact hosts and no path tricks; `import.ts` turns a link into a `File` (a slashed ref is guessed shortest first, at most three requests); `editors.ts` is what each editor opens. A failure is logged by kind and status, never with the link, the text or GitHub's HTML.
 - **GitHub's callouts in Bifrost's renderer** (PLAN-46): `core/markdown/alerts.ts` marks top-level `> [!NOTE]`… blockquotes after lexing and draws them in GitHub's own markup on every Markdown surface (styles in `alerts.css`, imported by `render.ts`; the export inlines its own). The rule is GitHub's, held to recorded API output (`core/markdown/__fixtures__/github/`, the only recorded GitHub responses in the repository).
 
+## Boilerplate's bundled snapshot (PLAN-47)
+
+Diagon Alley's Boilerplate makes a `.gitignore` or a `LICENSE` and **contacts nothing**: its data is a snapshot in `client/src/features/toolbox/data/` (`gitignore.json`, `licenses.json`, shape in `types.ts`), written by `./bifrost boilerplate` (`scripts/gen-boilerplate.ts` over the tested pure parts in `scripts/boilerplate/`) from a shallow clone of `github/gitignore` and of `github/choosealicense.com`, the catalogue GitHub's licence picker and API are built from (`docs/boilerplate.md`).
+
+- Each pane (`tools/boilerplate/`) is its own lazy chunk carrying its data (`?raw`, parsed on first show), behind `ChunkBoundary` with a retry; offline mode's `toolbox` warms both with `ToolBody`.
+- Every `/` in the data is written `\/`, so `check-standalone` stays strict over templates that hold `/api/`; the generator refuses a file with any guard needle, and validates everything before writing.
+- One record per line, with `source` (repo, commit, terms) and `generatedAt`, shown in the tool; no test checks the age.
+
 ## Page load (PLAN-40, PLAN-41)
 
 - Text assets are compressed at build time (`.br`, `.gz`) and served `preCompressed`; `/assets/` is immutable-cached, everything else `no-cache`.
