@@ -8,7 +8,8 @@ import { LazyToolBody, TOOLS, availableTools } from '../../features/toolbox';
  * Diagon Alley — the utility toolbox itself, not a row of doors to one (PLAN-18).
  * Small pure-client tools open **in place**: a full-width panel at the end of
  * the source card's row. Nimbus and Portkey own real state and a server module,
- * so their cards still navigate to their own pages.
+ * and Boilerplate needs more room than a panel (PLAN-47, owner), so their
+ * cards navigate to their own pages.
  *
  * The open tool lives in the URL (`/diagon-alley/:toolId`), which makes Back
  * close the panel, refresh reopen it, and a tool linkable.

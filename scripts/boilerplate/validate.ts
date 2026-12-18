@@ -4,7 +4,7 @@
  * of them; an empty list means write. The client's `boilerplateData.test.ts`
  * holds the committed files to the same bar.
  */
-import type { GitignoreData, LicenseData } from '../../client/src/features/toolbox/data/types.js';
+import type { GitignoreData, LicenseData } from '../../client/src/features/boilerplate/data/types.js';
 import { RULE_KINDS } from './sources.js';
 
 /** What the tool is built around: a refresh that loses one stops. */

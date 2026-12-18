@@ -2,29 +2,43 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BOILERPLATE_PANE_CHUNKS, BoilerplateTool } from './BoilerplateTool';
-import { clearToolState } from '../useToolState';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { BOILERPLATE_PANE_CHUNKS, BoilerplatePage } from './BoilerplatePage';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
 const saver = vi.hoisted(() => ({ saveText: vi.fn(), saveBlob: vi.fn() }));
-vi.mock('../../../core/saveBlob', () => saver);
+vi.mock('../../core/saveBlob', () => saver);
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn(async () => true) }));
-vi.mock('../../../core/copy', () => clipboard);
+vi.mock('../../core/copy', () => clipboard);
 
-describe('BoilerplateTool', () => {
+/** The page keeps the file and the licence in the URL; this reads it back. */
+let search = '';
+function LocationProbe() {
+  search = useLocation().search;
+  return null;
+}
+
+describe('BoilerplatePage', () => {
   let container: HTMLDivElement;
   let root: Root;
 
-  const render = async () => {
-    await act(async () => root.render(<BoilerplateTool />));
+  const render = async (url = '/boilerplate') => {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={[url]}>
+          <BoilerplatePage />
+          <LocationProbe />
+        </MemoryRouter>,
+      ),
+    );
   };
 
   beforeEach(() => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-    clearToolState();
+    search = '';
     saver.saveText.mockReset();
     clipboard.copyText.mockClear();
     container = document.createElement('div');
@@ -133,13 +147,18 @@ describe('BoilerplateTool', () => {
       );
     });
 
-    it('keeps the selection and the filter when the panel is closed and reopened', async () => {
+    it('keeps the picks and the filter when the visitor switches to License and back', async () => {
+      type(container.querySelector<HTMLInputElement>('input[type="search"]'), 'py');
       act(() => checkbox('Python')?.click());
-      act(() => root.unmount());
-      root = createRoot(container);
-      await render();
+      act(() => button('License')?.click());
+      await until(() => container.querySelector('select') !== null);
+      expect(search).toBe('?file=license');
+
+      act(() => button('.gitignore')?.click());
       await until(() => checkbox('Python') !== undefined);
+      expect(search).toBe('');
       expect(checkbox('Python')?.checked).toBe(true);
+      expect(container.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe('py');
     });
 
     it('states where the templates came from', () => {
@@ -185,6 +204,21 @@ describe('BoilerplateTool', () => {
       expect(status?.textContent).toBe('');
     });
 
+    it('keeps the licence in the URL and the fields across a switch to .gitignore', async () => {
+      choose(select(), 'bsd-3-clause');
+      expect(search).toBe('?file=license&license=bsd-3-clause');
+      type(inputLabelled('Copyright holder') as HTMLInputElement, 'Ada');
+      act(() => button('.gitignore')?.click());
+      await until(() => checkbox('Swift') !== undefined);
+      act(() => button('License')?.click());
+      await until(() => output() !== '');
+      expect(select()?.value).toBe('bsd-3-clause');
+      expect(output()).toContain('Ada');
+      // The default licence leaves the URL clean.
+      choose(select(), 'mit');
+      expect(search).toBe('?file=license');
+    });
+
     it('shows no fields for a licence without placeholders, and names what another leaves', () => {
       choose(select(), 'unlicense');
       expect(inputLabelled('Year')).toBeNull();
@@ -227,7 +261,21 @@ describe('BoilerplateTool', () => {
     });
   });
 
-  it('turns a pane whose chunk cannot be fetched into a retry, not a crashed tool', async () => {
+  it('opens the file and the licence a link names', async () => {
+    await render('/boilerplate?file=license&license=ncsa');
+    await until(() => output() !== '');
+    expect(container.querySelector('select')?.value).toBe('ncsa');
+    expect(output()).toContain('University of Illinois/NCSA Open Source License');
+  });
+
+  it('shows the page head and the switch, with .gitignore first', async () => {
+    await render();
+    expect(container.querySelector('h2')?.textContent).toBe('Boilerplate');
+    expect(button('.gitignore')?.getAttribute('aria-pressed')).toBe('true');
+    expect(button('License')?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('turns a pane whose chunk cannot be fetched into a retry, not a crashed page', async () => {
     const real = BOILERPLATE_PANE_CHUNKS.license;
     const failing = vi
       .spyOn(BOILERPLATE_PANE_CHUNKS, 'license')
@@ -240,7 +288,7 @@ describe('BoilerplateTool', () => {
     act(() => button('License')?.click());
     await until(() => button('Try again') !== undefined);
     expect(container.textContent).toContain('The License templates could not be loaded.');
-    // The switch is still there: the tool did not crash.
+    // The switch is still there: the page did not crash.
     expect(button('.gitignore')).toBeDefined();
 
     failing.mockImplementation(real);

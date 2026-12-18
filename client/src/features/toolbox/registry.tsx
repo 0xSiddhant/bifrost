@@ -178,13 +178,14 @@ export const TOOLS: ToolCard[] = [
     supported: () => Boolean(globalThis.crypto?.subtle),
   },
   {
-    // PLAN-47. Last, so no card before it changes colour.
+    // PLAN-47. Last, so no card before it changes colour. Its own page (owner):
+    // a template list and a whole licence need more room than a panel.
     id: 'boilerplate',
     title: 'Boilerplate',
     hint: '.gitignore and LICENSE files, ready to commit',
     icon: <FileIcon size={22} />,
-    module: 'toolbox',
-    layout: 'full',
+    module: 'boilerplate',
+    to: '/boilerplate',
   },
 ];
 

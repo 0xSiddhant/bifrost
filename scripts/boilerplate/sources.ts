@@ -9,7 +9,7 @@ import type {
   LicenseRecord,
   LicenseRule,
   RuleKind,
-} from '../../client/src/features/toolbox/data/types.js';
+} from '../../client/src/features/boilerplate/data/types.js';
 
 export const RULE_KINDS: readonly RuleKind[] = ['permissions', 'conditions', 'limitations'];
 

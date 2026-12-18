@@ -1,5 +1,4 @@
 import { Base64Tool } from './tools/Base64Tool';
-import { BoilerplateTool } from './tools/BoilerplateTool';
 import { BytesTool } from './tools/BytesTool';
 import { CaseTool } from './tools/CaseTool';
 import { CidrTool } from './tools/CidrTool';
@@ -19,8 +18,7 @@ import './toolbox.css';
  * panel opens. Not one chunk per tool as PLAN-99 suggested: every body is a few
  * kB of pure functions, so per-tool splitting would cost a dozen round trips
  * for less than one round trip's worth of bytes. A tool that ever pulls a
- * dependency over ~20 kB earns its own chunk at that point: Boilerplate's two
- * panes and their bundled data (PLAN-47) are their own chunks for that reason.
+ * dependency over ~20 kB earns its own chunk at that point.
  */
 export function ToolBody({ toolId }: { toolId: string }) {
   switch (toolId) {
@@ -50,8 +48,6 @@ export function ToolBody({ toolId }: { toolId: string }) {
       return <CronTool />;
     case 'hash':
       return <HashTool />;
-    case 'boilerplate':
-      return <BoilerplateTool />;
     default:
       // Unreachable: the caller only opens ids that are in the registry, and
       // an unknown :toolId is redirected to the hub before we get here.

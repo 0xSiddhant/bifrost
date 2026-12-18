@@ -4,7 +4,7 @@ import type {
   LicenseRecord,
   LicenseRule,
   RuleKind,
-} from '../data/types';
+} from './data/types';
 
 /**
  * Boilerplate's pure logic (PLAN-47): composing a `.gitignore` from GitHub's

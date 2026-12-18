@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import gitignoreRaw from './data/gitignore.json?raw';
 import licensesRaw from './data/licenses.json?raw';
 import type { GitignoreData, LicenseData, RuleKind } from './data/types';
-import {
-  LICENSE_FIELDS,
-  fillLicense,
-  leftoverPlaceholders,
-  licenseFields,
-} from './lib/boilerplate';
+import { LICENSE_FIELDS, fillLicense, leftoverPlaceholders, licenseFields } from './boilerplate';
 
 /**
  * The committed snapshot (PLAN-47), held to the bar `scripts/gen-boilerplate.ts`

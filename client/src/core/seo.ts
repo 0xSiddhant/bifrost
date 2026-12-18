@@ -99,6 +99,13 @@ export const SEO_PAGES: readonly SeoPage[] = [
       'Turn a Markdown deck or a PDF into full-screen slides with presenter notes. Drop a file and present; it never leaves your browser.',
     heading: 'Saga — present Markdown and PDF slides',
   },
+  {
+    path: '/boilerplate',
+    title: 'Free .gitignore and LICENSE file generator | Bifrost',
+    description:
+      "Combine GitHub's .gitignore templates for your languages, OS and editor, or fill in an MIT, Apache, GPL or other licence. It all runs in your browser.",
+    heading: 'Free .gitignore and LICENSE file generator',
+  },
   tool(
     'qr',
     'QR code generator',
@@ -163,11 +170,6 @@ export const SEO_PAGES: readonly SeoPage[] = [
     'hash',
     'SHA-256 hash generator',
     "Digest text with SHA-256 using your browser's own Web Crypto.",
-  ),
-  tool(
-    'boilerplate',
-    'Free .gitignore and LICENSE file generator',
-    "Combine GitHub's .gitignore templates for your languages, OS and editor, or fill in an MIT, Apache, GPL or other licence. It all runs in your browser.",
   ),
 ];
 

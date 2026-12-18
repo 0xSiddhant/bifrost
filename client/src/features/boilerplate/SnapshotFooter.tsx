@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { SnapshotSource } from '../../data/types';
+import type { SnapshotSource } from './data/types';
 
 interface SnapshotFooterProps {
   /** What the snapshot holds, as the sentence's subject: "Templates". */

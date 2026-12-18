@@ -30,6 +30,7 @@ describe('TOOLS', () => {
     expect(byId.get('base64')?.module).toBe('toolbox');
     expect(byId.get('nimbus')?.module).toBe('nimbus');
     expect(byId.get('portkey')?.module).toBe('portkey');
+    expect(byId.get('boilerplate')).toMatchObject({ module: 'boilerplate', to: '/boilerplate' });
   });
 
   it('holds every tool PLAN-18 and PLAN-47 specified, in the plan order', () => {
@@ -37,7 +38,7 @@ describe('TOOLS', () => {
       'nimbus', 'portkey',
       'qr', 'base64', 'uuid', 'epoch',
       'url', 'bytes', 'jwt', 'iris', 'cidr', 'case', 'secret', 'cron', 'hash',
-      // PLAN-47, last so every card before it keeps its colour.
+      // PLAN-47's page, last so every card before it keeps its colour.
       'boilerplate',
     ]);
   });
@@ -77,7 +78,7 @@ describe('TOOLS', () => {
 describe('availableTools', () => {
   it('drops every tool card when the toolbox module is absent, keeping the pages', () => {
     const visible = availableTools(TOOLS, (module) => module !== 'toolbox');
-    expect(visible.map((tool) => tool.id)).toEqual(['nimbus', 'portkey']);
+    expect(visible.map((tool) => tool.id)).toEqual(['nimbus', 'portkey', 'boilerplate']);
   });
 
   it('drops one page without touching the others', () => {

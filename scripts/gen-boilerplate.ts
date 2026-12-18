@@ -1,6 +1,6 @@
 /**
  * `./bifrost boilerplate`: regenerates the Boilerplate tool's bundled data
- * (PLAN-47), `client/src/features/toolbox/data/gitignore.json` and
+ * (PLAN-47), `client/src/features/boilerplate/data/gitignore.json` and
  * `licenses.json`, from a shallow clone of `github/gitignore` and of
  * `github/choosealicense.com` (the catalogue GitHub's licence picker and
  * licences API are built from). Two clones, no API, no token, no rate limit.
@@ -21,7 +21,7 @@ import type {
   GitignoreData,
   GitignoreTemplate,
   LicenseData,
-} from '../client/src/features/toolbox/data/types.js';
+} from '../client/src/features/boilerplate/data/types.js';
 import { scanNeedles, serializeSnapshot } from './boilerplate/serialize.js';
 import {
   byCodePoint,
@@ -36,7 +36,7 @@ import {
 import { validateGitignore, validateLicenses } from './boilerplate/validate.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT_DIR = path.join(ROOT, 'client', 'src', 'features', 'toolbox', 'data');
+const OUT_DIR = path.join(ROOT, 'client', 'src', 'features', 'boilerplate', 'data');
 const GITIGNORE_REPO = 'github/gitignore';
 const CATALOGUE_REPO = 'github/choosealicense.com';
 

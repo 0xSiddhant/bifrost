@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GitignoreTemplate, LicenseRecord } from '../data/types';
+import type { GitignoreTemplate, LicenseRecord } from './data/types';
 import {
   composeGitignore,
   currentYear,

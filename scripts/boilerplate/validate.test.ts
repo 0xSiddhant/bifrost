@@ -3,7 +3,7 @@ import type {
   GitignoreData,
   LicenseData,
   LicenseRecord,
-} from '../../client/src/features/toolbox/data/types.js';
+} from '../../client/src/features/boilerplate/data/types.js';
 import { MIN_LICENSES, MIN_TEMPLATES, validateGitignore, validateLicenses } from './validate.js';
 
 const COMMIT = 'a'.repeat(40);

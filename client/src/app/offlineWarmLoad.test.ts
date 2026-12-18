@@ -59,15 +59,18 @@ describe('runWarmLoad (PLAN-22)', () => {
     expect(await runWarmLoad([], loaders())).toEqual({ loaded: [], failed: [] });
   });
 
-  it("warms the toolbox's Boilerplate panes, which carry its data, with the tool bodies", async () => {
+  it("warms Boilerplate's page and panes, which carry its data, with the tool bodies", async () => {
     // PLAN-47: the snapshot is the point of working offline, and it lives in
-    // the two pane chunks, not in ToolBody's.
+    // the two pane chunks, behind a page of its own, not in ToolBody's.
     const modules = (await WARM_LOADERS.toolbox?.()) as Record<string, unknown>[];
-    expect(modules.map((module) => Object.keys(module).filter((key) => key !== 'default'))).toEqual([
-      ['ToolBody'],
-      ['GitignorePane'],
-      ['LicensePane'],
-    ]);
+    expect(modules.map((module) => Object.keys(module).filter((key) => key !== 'default'))).toEqual(
+      [
+        ['ToolBody'],
+        ['BOILERPLATE_PANE_CHUNKS', 'BoilerplatePage'],
+        ['GitignorePane'],
+        ['LicensePane'],
+      ],
+    );
   });
 
   it('ships a loader for every id the server registry advertises', () => {

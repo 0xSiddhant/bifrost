@@ -1,19 +1,18 @@
 import { useMemo } from 'react';
-import { copyText } from '../../../../core/copy';
-import { notify } from '../../../../core/notify';
-import { saveText } from '../../../../core/saveBlob';
-import { Button } from '../../../../core/ui/Button';
-import { Input } from '../../../../core/ui/Field';
-import { CloseIcon, DownloadIcon } from '../../../../core/ui/icons';
-import raw from '../../data/gitignore.json?raw';
-import type { GitignoreData, GitignoreTemplate } from '../../data/types';
+import { copyText } from '../../core/copy';
+import { notify } from '../../core/notify';
+import { saveText } from '../../core/saveBlob';
+import { Button } from '../../core/ui/Button';
+import { Input } from '../../core/ui/Field';
+import { CloseIcon, DownloadIcon } from '../../core/ui/icons';
+import raw from './data/gitignore.json?raw';
+import type { GitignoreData, GitignoreTemplate } from './data/types';
 import {
   composeGitignore,
   filterTemplates,
   groupTemplates,
   hasLoneCarriageReturn,
-} from '../../lib/boilerplate';
-import { useToolState } from '../../useToolState';
+} from './boilerplate';
 import { SnapshotFooter } from './SnapshotFooter';
 
 let parsed: GitignoreData | null = null;
@@ -33,15 +32,27 @@ const GROUPS: { group: GitignoreTemplate['group']; legend: string }[] = [
   { group: 'global', legend: 'Global: operating systems, editors and tools' },
 ];
 
+export interface GitignorePaneProps {
+  query: string;
+  onQuery: (query: string) => void;
+  /** Template ids, in the order picked. */
+  selected: string[];
+  onSelected: (selected: string[]) => void;
+}
+
 /**
  * The `.gitignore` pane (PLAN-47): templates picked in an order, combined
  * verbatim in that order. Native checkboxes in two labelled groups, so the
- * list is keyboard- and screen-reader-complete without a custom combobox.
+ * list is keyboard- and screen-reader-complete without a custom combobox. The
+ * page holds the filter and the picks, so switching files keeps them.
  */
-export function GitignorePane() {
+export function GitignorePane({
+  query,
+  onQuery: setQuery,
+  selected,
+  onSelected: setSelected,
+}: GitignorePaneProps) {
   const data = snapshot();
-  const [query, setQuery] = useToolState('boilerplate.gitignore.query', '');
-  const [selected, setSelected] = useToolState<string[]>('boilerplate.gitignore.selected', []);
 
   const groups = useMemo(() => groupTemplates(data.templates), [data]);
   const byId = useMemo(
@@ -146,9 +157,9 @@ export function GitignorePane() {
       </div>
 
       <div className="boil-result">
-        <div className="tool-bar">
+        <div className="boil-bar">
           <span className="boil-filename mono">.gitignore</span>
-          <span className="tool-bar__spacer" />
+          <span className="boil-bar__spacer" />
           <Button size="sm" onClick={copy} disabled={!text}>
             Copy
           </Button>
