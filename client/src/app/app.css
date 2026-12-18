@@ -547,6 +547,7 @@
 /* Bridge-gradient frame around the code — the QR is a portal, treat it like one. */
 .qr-frame {
   display: inline-flex;
+  position: relative;
   padding: 4px;
   border-radius: var(--radius-lg);
   background: var(--bridge);
@@ -558,6 +559,12 @@
   display: block;
   max-width: 100%;
   border-radius: calc(var(--radius-lg) - 3px);
+  animation: qr-redraw 180ms ease-out;
+}
+
+@keyframes qr-redraw {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
 }
 
 .qr-box {
@@ -566,9 +573,23 @@
   aspect-ratio: 1;
   max-width: 14rem;
   margin: 0 auto;
+  padding: var(--space-3);
   background: var(--surface-2);
   border-radius: var(--radius-md);
+  text-align: center;
   color: var(--text-muted);
+}
+
+.qr-failure-box {
+  position: absolute;
+  inset: 4px;
+  max-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-canvas {
+    animation: none;
+  }
 }
 
 /* Server-identity mark in the footer — decorative only. */

@@ -48,6 +48,32 @@ test.describe('toolbox', () => {
       'http://bifrost.local:4646/go/router',
     );
     await expect(panel.getByRole('img')).toBeVisible();
+
+    const firstCanvas = await panel.getByRole('img').evaluate((canvas: HTMLCanvasElement) =>
+      canvas.toDataURL(),
+    );
+    await panel.getByLabel('Text or URL').fill('https://short.example');
+    await expect(panel.locator('.tool-qr__value')).toHaveText('https://short.example');
+    await expect(panel.getByRole('img')).toBeVisible();
+    await expect
+      .poll(() =>
+        panel.getByRole('img').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()),
+      )
+      .not.toBe(firstCanvas);
+  });
+
+  test('QR recovers after too much text', routes('/diagon-alley/:toolId'), async ({ page }) => {
+    const panel = await openTool(page, 'qr', 'Make a QR');
+    await panel.getByLabel('Text or URL').fill('x'.repeat(3000));
+    await expect(panel.getByRole('status')).toContainText('Too much text');
+    await expect(panel.getByRole('img')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+
+    await panel.getByLabel('Text or URL').fill('https://short.example');
+    await expect(panel.getByRole('status')).toBeHidden();
+    await expect(panel.locator('.tool-qr__value')).toHaveText('https://short.example');
+    await expect(panel.getByRole('img')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
   });
 
   test('Base64', routes('/diagon-alley/:toolId'), async ({ page }) => {
