@@ -116,7 +116,9 @@
 
 .boil-group {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  /* 11rem fits the longest names (AppceleratorTitanium) beside their box, so
+     none breaks mid-word. */
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
   gap: var(--space-1) var(--space-3);
   margin: 0;
   padding: 0;
