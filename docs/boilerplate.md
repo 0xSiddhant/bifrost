@@ -1,7 +1,8 @@
 # Boilerplate: `.gitignore` and `LICENSE` files
 
-Diagon Alley's **Boilerplate** card (`/diagon-alley/boilerplate`) makes the two
-files most new repositories start with:
+**Boilerplate** (`/boilerplate`, a card on Diagon Alley that opens a page of
+its own, as Portkey's does) makes the two files most new repositories start
+with:
 
 - **.gitignore**: pick the languages, frameworks, operating systems and editors
   a project uses. The chosen templates are combined in the order you pick them,
@@ -13,11 +14,15 @@ files most new repositories start with:
 
 It works the same on the hub and on the standalone site, online or off, because
 **the page contacts nothing**: the templates and licences are a snapshot
-bundled with it.
+bundled with it. The file and the licence are in the URL
+(`/boilerplate?file=license&license=apache-2.0`), so a choice is linkable; a
+query rather than a sub-path, because the standalone site answers an unknown
+sub-path with a 404. The picks and the fields last while the page is open, so
+switching between the two files keeps them.
 
 ## Where the data comes from
 
-| File (`client/src/features/toolbox/data/`) | Source | Terms |
+| File (`client/src/features/boilerplate/data/`) | Source | Terms |
 | --- | --- | --- |
 | `gitignore.json` | [`github/gitignore`](https://github.com/github/gitignore): every template at the root and in `Global/` (not `community/`) | CC0 |
 | `licenses.json` | [`github/choosealicense.com`](https://github.com/github/choosealicense.com): every licence in `_licenses/`, and the rule wording in `_data/rules.yml` | The licence texts are the licences; the descriptions and rule wording are CC BY 3.0, credited in the tool's footer |

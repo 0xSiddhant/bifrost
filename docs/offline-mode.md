@@ -47,26 +47,29 @@ pill.
 
 | id | Chunk |
 |---|---|
-| `toolbox` | `features/toolbox/ToolBody` — the one chunk behind all fourteen Diagon Alley tools — and Boilerplate's two pane chunks, which carry its bundled `.gitignore` and licence data |
+| `toolbox` | `features/toolbox/ToolBody` — the one chunk behind all thirteen in-place Diagon Alley tools — and Boilerplate's page with its two pane chunks, which carry its bundled `.gitignore` and licence data |
 | `runestone` | `features/runestone/RunestonePage` |
 | `groot` | `features/groot/GrootPage` |
 | `edda` | `features/edda/EddaPage` |
 | `variant` | `features/variant/VariantPage` |
 | `loki` | `features/loki/LokiPage` |
 
-Granularity is page-level because Diagon Alley's fourteen tools ship in one
-chunk — a per-tool toggle would fetch the same file.
+Granularity is page-level because Diagon Alley's thirteen in-place tools ship
+in one chunk — a per-tool toggle would fetch the same file.
 
-Boilerplate (PLAN-47) is the exception that proves the rule: its snapshot of
-GitHub's templates and licences is too big for that chunk, so each of its two
-panes is a chunk of its own, loaded when its tab is first shown. A snapshot is
-only worth having offline if it is in the tab, so `toolbox` warms both panes
-with `ToolBody`. That adds about 178 KB gzipped to the toolbox's warm-load on
+Boilerplate (PLAN-47) is a Diagon Alley card with a page of its own
+(`/boilerplate`), and its snapshot of GitHub's templates and licences is too
+big for any shared chunk, so each of its two panes is a chunk of its own,
+loaded when its tab is first shown. A snapshot is only worth having offline if
+it is in the tab, so `toolbox` warms the page and both panes with `ToolBody`,
+under the one "Diagon Alley toolbox" switch rather than a target of its own.
+That adds about 178 KB gzipped to the toolbox's warm-load on
 the hub (plain http, where browsers do not ask for Brotli: 48.7 KB for the
 `.gitignore` pane and 129.5 KB for the licences) and about 126 KB on the
 standalone site, which serves Brotli (40.5 KB and 85.5 KB), measured on the
-2026-12-17 snapshot. If that ever weighs too much, drop the two pane imports
-from `WARM_LOADERS.toolbox`: the tool still works online.
+2026-12-17 snapshot, plus the page's own few kilobytes. If that ever weighs
+too much, drop the Boilerplate imports from `WARM_LOADERS.toolbox`: the page
+still works online.
 
 **The shell's own lazy pieces are warmed on every arm, whatever the policy
 names** (PLAN-40). The Guide panel (the header's bulb) and its six texts are
