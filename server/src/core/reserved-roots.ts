@@ -48,6 +48,8 @@ export const RESERVED_ROOTS: ReadonlySet<string> = new Set([
   'brotli',
   // PLAN-28: a client route only — the Saga module registers no route at all.
   'saga',
+  // PLAN-47: a client route only — Boilerplate has no server module.
+  'boilerplate',
 ]);
 
 /** True when `word` names one of the app's own path roots (already lowercased). */

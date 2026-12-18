@@ -13,5 +13,4 @@ How plans work here. Which plans are done, and their PRs, is in `memory/progress
 
 | # | Plan | Gate |
 | --- | --- | --- |
-| 47 | [Boilerplate](PLAN-47-boilerplate-tool.md): a `.gitignore` and licence tool in Diagon Alley | None, independent |
 | 99 | [Future backlog](PLAN-99-future-backlog.md) | Reference only: an item is promoted into a new numbered plan when scheduled |

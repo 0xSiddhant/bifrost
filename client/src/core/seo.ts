@@ -47,7 +47,7 @@ export const SEO_PAGES: readonly SeoPage[] = [
     path: '/diagon-alley',
     title: 'Developer utilities: Base64, JWT, UUID, cron and more | Bifrost',
     description:
-      'Quick developer utilities: Base64, URL encoding, UUID v4 and v7, Unix time, JWT decoding, colour contrast, CIDR, cron, passwords, SHA-256 and QR codes.',
+      'Quick developer utilities: Base64, URL encoding, UUID v4 and v7, Unix time, JWT decoding, colour contrast, CIDR, cron, passwords, SHA-256, QR codes and .gitignore files.',
     heading: 'Developer utilities',
   },
   {
@@ -98,6 +98,13 @@ export const SEO_PAGES: readonly SeoPage[] = [
     description:
       'Turn a Markdown deck or a PDF into full-screen slides with presenter notes. Drop a file and present; it never leaves your browser.',
     heading: 'Saga — present Markdown and PDF slides',
+  },
+  {
+    path: '/boilerplate',
+    title: 'Free .gitignore and LICENSE file generator | Bifrost',
+    description:
+      "Combine GitHub's .gitignore templates for your languages, OS and editor, or fill in an MIT, Apache, GPL or other licence. It all runs in your browser.",
+    heading: 'Free .gitignore and LICENSE file generator',
   },
   tool(
     'qr',

@@ -62,6 +62,7 @@ The app is organized into three category tabs, plus a few things that work every
 - 🔳 **Sigil** — QR generator ("Make a QR")
 - 🧹 **Nimbus** — LAN speed test: download/upload/latency between a device and the bridge, with per-device history
 - 🚪 **Portkey** — LAN go-links: `bifrost.local/go/<slug>` redirects, with a QR per link
+- 📄 **Boilerplate** — a `.gitignore` combined from GitHub's templates, or a filled-in `LICENSE`, on its own page; the data is a snapshot bundled with it, so it works offline and on the standalone site
 - Plus 12 more pure-client utilities that expand in place: Base64, UUID, Unix time, URL encode/decode, ASCII/Hex/Binary, JWT decode, colour tools (Iris), a CIDR calculator, a text-case converter, a password generator, a cron expression explainer, and SHA-256 hashing (host-only — needs a secure context browsers only grant on `localhost`)
 
 ### Everywhere

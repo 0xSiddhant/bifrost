@@ -4,9 +4,9 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 
 ## Now
 
-- **Latest release:** `v2.2.0` (2026-11-21).
-- **Last plan:** PLAN-46, Edda's GitHub preview and GitHub's callouts on every Markdown surface (#140).
-- **Next:** PLAN-47 is drafted (#128). PLAN-99's backlog rows become numbered plans when scheduled.
+- **Latest release:** `v2.3.4` (2026-12-17).
+- **Last plan:** PLAN-47, the Boilerplate tool: `.gitignore` and licence files from a bundled snapshot of GitHub's data (#149).
+- **Next:** no numbered plan is drafted. PLAN-99's backlog rows become numbered plans when scheduled.
 
 ## Plans
 
@@ -59,7 +59,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 44 | Runestone JSONL | done | #127 |
 | 45 | GitHub import: a From URL action in four editors | done | #139 |
 | 46 | Edda GitHub preview and callouts | done | #140 |
-| 47 | Boilerplate: `.gitignore` and licence tool | drafted | #128 |
+| 47 | Boilerplate: `.gitignore` and licence tool | done | #149 |
 | 99 | Future backlog | reference | |
 
 Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's named after the script (#138); drafts that survive a discarded tab, offered to a new tab at once (#141).
@@ -81,6 +81,7 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - PLAN-45: `./bifrost test e2e webkit`, and on an iPhone or iPad the From URL dialog (focus, Esc, the Gist chooser) and the wrapped editor toolbars. From both the built hub and the standalone site, on a network with its own budget, import a public `package.json`, a commented `tsconfig.json`, a README, and a Gist file over about 1 MB (it is truncated, so this confirms `gist.githubusercontent.com` answers CORS; if not, list such files as too large, one line in `import.ts`).
 
 - PLAN-46: `./bifrost test e2e webkit`, and on an iPhone or iPad the preview's Bifrost | GitHub switch, a real **Render with GitHub** (Safari's preflight for the JSON request), the GitHub surface's layout in both pane modes, and its palette following a light and a dark theme.
+- PLAN-47: `./bifrost test e2e webkit`; in Safari on a Mac and on an iPhone or iPad, the names Download gives the two files (Chromium saves `gitignore` and `LICENSE`; the pane assumes a browser may drop the dot), and the pane at phone width. A `.gitignore` and `LICENSE` from the tool used in a scratch repository: `git status` ignores what it should, and GitHub's own detector recognises the licence.
 
 ## Journey
 
@@ -88,4 +89,4 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - **August–September: Ollivanders and the CLI.** The toolbox, the Pensieve, Groot, Atlas, Brotli, Mermaid and PDF export, offline mode, download folders, diff export, the `bifrost` CLI, Saga and the Guide panel (`v1.4.0`, 09-12). Then pagination.
 - **October: an API you can trust, and two builds.** Response schemas and contract tests behind browser journeys, black-box API tests, load testing, a standalone public site with no server, a separate web host and API server, `/api/v1`, API docs and per-process Docker images (`v2.0.0`, 10-25). Then load performance (Lighthouse 60 → 93) and the Halloween world (`v2.1.0`, 10-29; `v2.1.1` an audit fix).
 - **November: documents and drafts.** First-load CSS took the public site to Lighthouse 96 (`v2.2.0`, 11-21). Then the Yule world became the default; Runestone gained JSONC, then JSON Lines with a record navigator; editor drafts became per tab; Heimdall can manage staged uploads and downloads; the standalone site ships as a GHCR image on each release. CI dropped WebKit (run by hand before a release) and skips documentation-only changes. The `.agents/` files were cut from about 2 MB to what a session needs (owner, 11-27).
-- **December: editors that reach out.** Every editor downloads its own file; From URL opens a public GitHub file in four editors (PLAN-45); Edda shows a document as GitHub's API renders it, on a click, and draws GitHub's callouts on every Markdown surface (PLAN-46).
+- **December: editors that reach out.** Every editor downloads its own file; From URL opens a public GitHub file in four editors (PLAN-45); Edda shows a document as GitHub's API renders it, on a click, and draws GitHub's callouts on every Markdown surface (PLAN-46); Diagon Alley's Boilerplate makes a `.gitignore` or a `LICENSE` from a bundled snapshot of GitHub's templates and licences (PLAN-47).
