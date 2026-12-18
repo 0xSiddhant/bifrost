@@ -22,7 +22,7 @@ import type {
   GitignoreTemplate,
   LicenseData,
 } from '../client/src/features/boilerplate/data/types.js';
-import { scanNeedles, serializeSnapshot } from './boilerplate/serialize.js';
+import { sameSnapshot, scanNeedles, serializeSnapshot } from './boilerplate/serialize.js';
 import {
   byCodePoint,
   catalogueContentLicense,
@@ -156,11 +156,19 @@ function generate(
   return { ...files, report };
 }
 
-/** Both files land, or neither changes: write beside them, then rename. */
-function writeBoth(files: Record<'gitignore' | 'licenses', string>): void {
-  const staged = Object.entries(files).map(([name, text]) => {
+/**
+ * Writes only the files whose snapshot changed (beside them, then renamed, so
+ * either all of those land or none does) and returns their names. A file that
+ * differs from the committed one only in its date is left as it is: nothing
+ * new upstream means no diff, which is what the release step looks for.
+ */
+function writeChanged(files: Record<'gitignore' | 'licenses', string>): string[] {
+  const staged = Object.entries(files).flatMap(([name, text]) => {
     const target = path.join(OUT_DIR, `${name}.json`);
-    return { text, target, temp: `${target}.${process.pid}.tmp` };
+    const existing = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
+    return sameSnapshot(existing, text)
+      ? []
+      : [{ name, text, target, temp: `${target}.${process.pid}.tmp` }];
   });
   try {
     for (const { temp, text } of staged) fs.writeFileSync(temp, text);
@@ -169,16 +177,22 @@ function writeBoth(files: Record<'gitignore' | 'licenses', string>): void {
     throw new Refusal(`could not write the data: ${(error as Error).message}`);
   }
   for (const { temp, target } of staged) fs.renameSync(temp, target);
+  return staged.map(({ name }) => `${name}.json`);
 }
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'bifrost-boilerplate-'));
 try {
   const { report, ...files } = generate(work, new Date().toISOString().slice(0, 10));
-  writeBoth(files);
+  const written = writeChanged(files);
   for (const line of report) console.log(line);
-  console.log(
-    `wrote ${path.relative(process.cwd(), OUT_DIR)}/{gitignore,licenses}.json — review the diff, then commit`,
-  );
+  const where = path.relative(process.cwd(), OUT_DIR);
+  if (written.length === 0) {
+    console.log(`nothing new upstream: ${where}/{gitignore,licenses}.json are unchanged`);
+  } else {
+    console.log(
+      `wrote ${written.map((name) => `${where}/${name}`).join(' and ')}: review the diff, then commit`,
+    );
+  }
 } catch (error) {
   if (!(error instanceof Refusal || error instanceof SourceError)) throw error;
   console.error(`boilerplate: ${error.message}\nThe committed files are unchanged.`);

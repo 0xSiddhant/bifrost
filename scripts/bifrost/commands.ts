@@ -596,7 +596,7 @@ export const COMMANDS: Command[] = [
     usage: ['boilerplate'],
     description: [
       'Shallow-clones github/gitignore and github/choosealicense.com, then rewrites client/src/features/boilerplate/data/gitignore.json and licenses.json: one template or licence per line, every / escaped so the standalone guard stays strict. No API, no token, no rate limit.',
-      'Everything is checked before anything is written; a failed clone, a changed licence or a malformed file leaves both files as they were. Run it before a release and review the diff (docs/boilerplate.md).',
+      'Everything is checked before anything is written; a failed clone, a changed licence or a malformed file leaves both files as they were, and a snapshot that differs only in its date is not rewritten. The release skill runs it before every develop → main PR; review the diff when it changes anything (docs/boilerplate.md).',
     ],
     examples: [['boilerplate', 'then review and commit the two data files']],
     plan(args) {

@@ -34,6 +34,18 @@ export function serializeSnapshot(
   return escapeSlashes(text);
 }
 
+/**
+ * True when `existing` (the committed file) holds the same snapshot as `next`
+ * apart from the date it was generated. A refresh that finds nothing new
+ * upstream then leaves the file as it is, so the release step that runs it
+ * shows no diff. `generatedAt` is always the first field (`serializeSnapshot`).
+ */
+export function sameSnapshot(existing: string | null, next: string): boolean {
+  if (existing === null) return false;
+  const undated = (text: string) => text.replace(/^\{"generatedAt":"\d{4}-\d{2}-\d{2}",/, '{');
+  return undated(existing) === undated(next);
+}
+
 export interface NeedleHit {
   needle: string;
   /** 1-based. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findHits } from '../check-standalone.js';
-import { escapeSlashes, scanNeedles, serializeSnapshot } from './serialize.js';
+import { escapeSlashes, sameSnapshot, scanNeedles, serializeSnapshot } from './serialize.js';
 
 const TEMPLATES = [
   { id: 'Dart', body: 'doc/api/\n' },
@@ -70,5 +70,27 @@ describe('scanNeedles', () => {
       ['/go/', 2],
     ]);
     expect(scanNeedles(serializeSnapshot({}, 'templates', TEMPLATES))).toEqual([]);
+  });
+});
+
+describe('sameSnapshot', () => {
+  const at = (date: string, body = 'x\n') =>
+    serializeSnapshot({ generatedAt: date, source: { commit: 'a' } }, 'templates', [
+      { id: 'A', body },
+    ]);
+
+  it('ignores the date alone, so an unchanged upstream rewrites nothing', () => {
+    expect(sameSnapshot(at('2026-12-17'), at('2026-12-18'))).toBe(true);
+  });
+
+  it('sees any change beyond the date', () => {
+    expect(sameSnapshot(at('2026-12-17'), at('2026-12-18', 'y\n'))).toBe(false);
+    expect(
+      sameSnapshot(at('2026-12-17'), at('2026-12-17').replace('"commit":"a"', '"commit":"b"')),
+    ).toBe(false);
+  });
+
+  it('treats a missing file as changed', () => {
+    expect(sameSnapshot(null, at('2026-12-18'))).toBe(false);
   });
 });
