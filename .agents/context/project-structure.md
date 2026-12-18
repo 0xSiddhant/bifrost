@@ -34,7 +34,7 @@ bifrost/
 │       │                      #   library/, drafts/, settings/, notify/, decor/, guide/, *Seed.ts hand-offs
 │       │                      #   github/ (the browser's GitHub client, links, From URL rules)
 │       ├── features/<feature>/ # one folder per page or tool; never imports another feature
-│       │                      #   toolbox/data/: Boilerplate's generated snapshot (`./bifrost boilerplate`)
+│       │                      #   boilerplate/data/: Boilerplate's generated snapshot (`./bifrost boilerplate`)
 │       ├── seasons/<name>/    # plug-in seasonal decorations; only app/season.ts imports one
 │       └── assets/            # fonts, relic drawings, themes/*.json
 ├── cli/src/                   # the `bifrost` LAN client: commands/ over core/; output.ts owns the terminal

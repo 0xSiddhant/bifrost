@@ -78,9 +78,9 @@ Two features call `api.github.com` from the visitor's browser, directly and anon
 
 ## Boilerplate's bundled snapshot (PLAN-47)
 
-Diagon Alley's Boilerplate makes a `.gitignore` or a `LICENSE` and **contacts nothing**: its data is a snapshot in `client/src/features/toolbox/data/` (`gitignore.json`, `licenses.json`, shape in `types.ts`), written by `./bifrost boilerplate` (`scripts/gen-boilerplate.ts` over the tested pure parts in `scripts/boilerplate/`) from a shallow clone of `github/gitignore` and of `github/choosealicense.com`, the catalogue GitHub's licence picker and API are built from (`docs/boilerplate.md`).
+Boilerplate (`/boilerplate`, its own page from a Diagon Alley card, `features/boilerplate/`) makes a `.gitignore` or a `LICENSE` and **contacts nothing**: its data is a snapshot in `client/src/features/boilerplate/data/` (`gitignore.json`, `licenses.json`, shape in `types.ts`), written by `./bifrost boilerplate` (`scripts/gen-boilerplate.ts` over the tested pure parts in `scripts/boilerplate/`) from a shallow clone of `github/gitignore` and of `github/choosealicense.com`, the catalogue GitHub's licence picker and API are built from (`docs/boilerplate.md`).
 
-- Each pane (`tools/boilerplate/`) is its own lazy chunk carrying its data (`?raw`, parsed on first show), behind `ChunkBoundary` with a retry; offline mode's `toolbox` warms both with `ToolBody`.
+- Each pane is its own lazy chunk carrying its data (`?raw`, parsed on first show), behind `ChunkBoundary` with a retry; the page holds the picks and fields, the URL the file and licence (`?file=license&license=…`). Offline mode's `toolbox` warms the page and both panes with `ToolBody`.
 - Every `/` in the data is written `\/`, so `check-standalone` stays strict over templates that hold `/api/`; the generator refuses a file with any guard needle, and validates everything before writing.
 - One record per line, with `source` (repo, commit, terms) and `generatedAt`, shown in the tool; no test checks the age.
 
