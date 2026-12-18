@@ -54,8 +54,13 @@ be read, or if the snapshot fails its checks: at least 100 templates and 30
 licences, unique ids, nothing empty, every rule a licence names worded in
 `rules.yml`, and the templates and licences the tool is built around present.
 
-Run it before a release ([releasing.md](releasing.md)) and review the diff:
-each template and each licence is one line, so a refresh reads per record.
+It is part of every release, not a scheduled job: the `release` skill runs it
+before the `develop` → `main` PR ([releasing.md](releasing.md)). When neither
+repository has changed since the last refresh, it says `nothing new upstream`
+and leaves both files untouched (a new date alone is not a change), so the
+step costs two clones and no diff. When something changed, the refresh goes to
+`develop` in its own small PR before the release: each template and each
+licence is one line, so the diff reads per record, and
 `boilerplateData.test.ts` holds the committed files to the same checks.
 
 ## Why every `/` is written `\/`
