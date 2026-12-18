@@ -111,7 +111,7 @@ export function QrCard({ text, size = 240, label, downloadName }: QrCardProps) {
         )}
       </div>
       {downloadName && (
-        <Button variant="ghost" size="sm" onClick={downloadPng}>
+        <Button variant="ghost" size="sm" onClick={downloadPng} disabled={failed}>
           Download PNG
         </Button>
       )}
