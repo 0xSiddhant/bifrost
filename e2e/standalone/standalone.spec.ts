@@ -38,7 +38,7 @@ const STANDALONE_PAGES = [
   '/ollivanders',
   '/diagon-alley',
   '/diagon-alley/base64',
-  '/diagon-alley/boilerplate',
+  '/boilerplate',
   '/runestone',
   '/variant',
   '/edda',
@@ -467,25 +467,24 @@ test.describe('standalone features', () => {
   // no other host (the no-request guard fails anything but a build file).
   test(
     'Boilerplate makes a .gitignore and a LICENSE with no hub',
-    routes('/diagon-alley'),
+    routes('/boilerplate'),
     async ({ page, stubCalls }) => {
-      await page.goto('/diagon-alley/boilerplate');
-      const panel = page.getByRole('region', { name: 'Boilerplate' });
-      await panel.getByLabel('Filter templates').fill('node');
-      await panel.getByRole('checkbox', { name: 'Node', exact: true }).check();
-      const output = panel.getByRole('region', { name: 'The combined .gitignore' });
+      await page.goto('/boilerplate');
+      await page.getByLabel('Filter templates').fill('node');
+      await page.getByRole('checkbox', { name: 'Node', exact: true }).check();
+      const output = page.getByRole('region', { name: 'The combined .gitignore' });
       await expect(output).toContainText('### Node ###');
       await expect(output).toContainText('node_modules/');
-      const gitignore = await downloaded(page, panel.getByRole('button', { name: 'Download' }));
+      const gitignore = await downloaded(page, page.getByRole('button', { name: 'Download' }));
       expect(gitignore.name).toBe('gitignore');
       expect(gitignore.text.startsWith('### Node ###\n')).toBe(true);
 
-      await panel.getByRole('button', { name: 'License', exact: true }).click();
-      await panel.getByLabel('Copyright holder').fill('Ada Lovelace');
-      await expect(panel.getByRole('region', { name: 'The MIT License text' })).toContainText(
+      await page.getByRole('button', { name: 'License', exact: true }).click();
+      await page.getByLabel('Copyright holder').fill('Ada Lovelace');
+      await expect(page.getByRole('region', { name: 'The MIT License text' })).toContainText(
         'Ada Lovelace',
       );
-      const licence = await downloaded(page, panel.getByRole('button', { name: 'Download' }));
+      const licence = await downloaded(page, page.getByRole('button', { name: 'Download' }));
       expect(licence.name).toBe('LICENSE');
       expect(licence.text).toContain('Ada Lovelace');
       expect(await stubCalls(page)).toEqual([]);
