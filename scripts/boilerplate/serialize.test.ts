@@ -83,11 +83,29 @@ describe('sameSnapshot', () => {
     expect(sameSnapshot(at('2026-12-17'), at('2026-12-18'))).toBe(true);
   });
 
-  it('sees any change beyond the date', () => {
-    expect(sameSnapshot(at('2026-12-17'), at('2026-12-18', 'y\n'))).toBe(false);
+  it('ignores a new upstream commit that changed none of the data', () => {
+    const commit = (c: string, date: string, body = 'x\n') =>
+      serializeSnapshot(
+        {
+          generatedAt: date,
+          source: { repo: 'github/choosealicense.com', commit: c.repeat(40), license: 'CC-BY-3.0' },
+        },
+        'licenses',
+        [{ key: 'mit', body }],
+      );
+    expect(sameSnapshot(commit('a', '2026-12-17'), commit('b', '2026-12-19'))).toBe(true);
+    expect(sameSnapshot(commit('a', '2026-12-17'), commit('b', '2026-12-19', 'y\n'))).toBe(false);
+    // The repository or its terms changing is a change, whatever the data.
     expect(
-      sameSnapshot(at('2026-12-17'), at('2026-12-17').replace('"commit":"a"', '"commit":"b"')),
+      sameSnapshot(
+        commit('a', '2026-12-17'),
+        commit('a', '2026-12-17').replace('CC-BY-3.0', 'CC-BY-4.0'),
+      ),
     ).toBe(false);
+  });
+
+  it('sees a change in the data', () => {
+    expect(sameSnapshot(at('2026-12-17'), at('2026-12-18', 'y\n'))).toBe(false);
   });
 
   it('treats a missing file as changed', () => {

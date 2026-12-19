@@ -55,10 +55,12 @@ licences, unique ids, nothing empty, every rule a licence names worded in
 `rules.yml`, and the templates and licences the tool is built around present.
 
 It is part of every release, not a scheduled job: the `release` skill runs it
-before the `develop` → `main` PR ([releasing.md](releasing.md)). When neither
-repository has changed since the last refresh, it says `nothing new upstream`
-and leaves both files untouched (a new date alone is not a change), so the
-step costs two clones and no diff. When something changed, the refresh goes to
+before the `develop` → `main` PR ([releasing.md](releasing.md)). When no template,
+licence or rule wording has changed since the last refresh, it says `nothing
+new upstream` and leaves both files untouched, even if either repository has
+new commits (choosealicense.com's site pages and translations change often;
+the licences rarely). A file then keeps citing the commit its data was read
+at, which still holds that data. So the step costs two clones and no diff. When something changed, the refresh goes to
 `develop` in its own small PR before the release: each template and each
 licence is one line, so the diff reads per record, and
 `boilerplateData.test.ts` holds the committed files to the same checks.

@@ -187,7 +187,9 @@ try {
   for (const line of report) console.log(line);
   const where = path.relative(process.cwd(), OUT_DIR);
   if (written.length === 0) {
-    console.log(`nothing new upstream: ${where}/{gitignore,licenses}.json are unchanged`);
+    console.log(
+      `nothing new upstream: ${where}/{gitignore,licenses}.json are unchanged (they keep the commit their data was read at)`,
+    );
   } else {
     console.log(
       `wrote ${written.map((name) => `${where}/${name}`).join(' and ')}: review the diff, then commit`,
