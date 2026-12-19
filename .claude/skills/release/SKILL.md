@@ -40,7 +40,8 @@ destroy the conventional-commit history the workflow reads).
 2. **Boilerplate snapshot** (owner, 2026-12-18: a release step, not a
    scheduled job): run `./bifrost boilerplate` on `develop`. It ends with
    `nothing new upstream` and changes no file when GitHub's `.gitignore`
-   templates and licences are unchanged since the last refresh: go on. When it
+   templates, licences and rule wording are unchanged since the last refresh,
+   even if either repository has new commits that touch none of them: go on. When it
    rewrites a file, branch `chore/boilerplate-refresh-<date>`, read the diff
    (one template or licence per line; a new placeholder is in its report), run
    `./bifrost test unit client` (the data test), commit
