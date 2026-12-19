@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const STANDALONE_DIR = path.join(ROOT, 'client', 'dist-standalone');
 
-const NEEDLES = ['/api/', 'EventSource', '/go/'];
+export const NEEDLES = ['/api/', 'EventSource', '/go/'] as const;
 
 /**
  * Text the stubs and the Bifröst sheet may carry: what the sheet says about a

@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
  * Journey 13 — Diagon Alley: each of the 13 toolbox tools opens in place and
  * computes one known sample. Pure client compute, so every expected value is
  * fixed by its standard (RFC 4648 Base64, FIPS 180-4 SHA-256, …).
+ * Boilerplate has a page of its own: boilerplate.spec.ts.
  */
 
 async function openTool(page: Page, id: string, title: string): Promise<Locator> {

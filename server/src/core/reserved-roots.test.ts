@@ -38,6 +38,8 @@ describe('reserved roots', () => {
       'brotli',
       // PLAN-28: Saga's slideshow page, at /saga and /saga/:slug.
       'saga',
+      // PLAN-47: Boilerplate's page.
+      'boilerplate',
     ]) {
       expect(RESERVED_ROOTS.has(root), `${root} is reserved`).toBe(true);
     }

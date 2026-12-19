@@ -50,7 +50,7 @@ export function DownloadFolderPage() {
         </div>
       </div>
 
-      <div className="toolbar">
+      <div className="toolbar toolbar--center">
         <Link className="btn btn--ghost btn--sm" to="/downloads">
           <ChevronLeftIcon size={16} /> Back to Receive
         </Link>

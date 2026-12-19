@@ -33,6 +33,7 @@ export type FeatureId =
   | 'toolbox'
   | 'nimbus'
   | 'portkey'
+  | 'boilerplate'
   | 'wardens'
   | 'guide';
 
@@ -97,7 +98,7 @@ export const FEATURES: readonly Feature[] = [
   // Brotli compresses on the server: browsers' CompressionStream has no Brotli.
   { id: 'brotli', label: 'Brotli', roots: ['/brotli'], category: 'ollivanders', needsHub: true },
 
-  // Diagon Alley: the in-place tools are pure client; Nimbus and Portkey are not.
+  // Diagon Alley: the in-place tools and Boilerplate are pure client; Nimbus and Portkey are not.
   {
     id: 'toolbox',
     label: 'Toolbox',
@@ -112,6 +113,14 @@ export const FEATURES: readonly Feature[] = [
     roots: ['/portkey'],
     category: 'diagon-alley',
     needsHub: true,
+  },
+  // PLAN-47: its own page for the room; its data is bundled, so no hub.
+  {
+    id: 'boilerplate',
+    label: 'Boilerplate',
+    roots: ['/boilerplate'],
+    category: 'diagon-alley',
+    needsHub: false,
   },
 
   // Reached from elsewhere, not from a tab.

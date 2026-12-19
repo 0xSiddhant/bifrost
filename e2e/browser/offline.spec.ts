@@ -43,6 +43,25 @@ test(
     await page.keyboard.press('Escape');
     await expect(page.locator('.guide-panel')).toHaveCount(0);
 
+    // Warmed with the toolbox: Boilerplate's page and its two panes, which
+    // carry its bundled data (PLAN-47), still open and work.
+    await mainNav(page).getByRole('link', { name: 'Diagon Alley' }).click();
+    await page
+      .getByRole('group', { name: 'Toolbox' })
+      .getByText('Boilerplate', { exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/boilerplate$/);
+    await page.getByLabel('Filter templates').fill('python');
+    await page.getByRole('checkbox', { name: 'Python', exact: true }).check();
+    await expect(page.getByRole('region', { name: 'The combined .gitignore' })).toContainText(
+      '### Python ###',
+    );
+    await page.getByRole('button', { name: 'License', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'License' })).toHaveValue('mit');
+    await expect(page.getByRole('region', { name: 'The MIT License text' })).toContainText(
+      'Permission is hereby granted',
+    );
+
     // Not warmed: Brotli is not in the registry, so its chunk cannot arrive.
     await mainNav(page).getByRole('link', { name: 'Ollivanders' }).click();
     await page
