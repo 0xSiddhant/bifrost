@@ -45,7 +45,7 @@ Two Node/Fastify processes, one address (PLAN-36). The **web host** (`web/`) lis
 
 **Capability-only** modules register no routes; they exist so `MANIFEST` and `/api/v1/capabilities` name them. **Policy-only** modules serve and persist Heimdall-tunable settings for a feature that runs in the client.
 
-Client-only features with no module: the **Pensieve** (one library: a `Promise.allSettled` fan-out over each document kind's list API, merged in the browser, `client/src/core/library/`), the **Guide panel** (`core/guide/`), Mermaid and PDF export in Edda, and the per-tab **drafts** (below).
+Client-only features with no module: **Boilerplate** (`/boilerplate`, a bundled snapshot of GitHub's `.gitignore` templates and licences, below), the **Pensieve** (one library: a `Promise.allSettled` fan-out over each document kind's list API, merged in the browser, `client/src/core/library/`), the **Guide panel** (`core/guide/`), Mermaid and PDF export in Edda, and the per-tab **drafts** (below).
 
 ## Core services (shared kernel, no feature imports)
 
