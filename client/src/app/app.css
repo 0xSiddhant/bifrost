@@ -332,6 +332,25 @@
   min-width: 12rem;
 }
 
+/* A toolbar of buttons and badges, with no labelled field to sit level with,
+   centres them all instead. */
+.toolbar--center {
+  align-items: center;
+}
+
+/* A badge beside labelled fields. The toolbar lines items up at the bottom,
+   which put a short badge below the middle of the boxes; this wrapper is as
+   tall as a field's box (one line of --text-md, --space-2 above and below, a
+   1px border: core/ui/ui.css .field__input), so the badge centres on it. */
+.toolbar__status {
+  display: flex;
+  align-items: center;
+  font-size: var(--text-md);
+  /* base.css's body line-height, for a browser without the lh unit. */
+  height: calc(var(--text-md) * 1.55 + 2 * var(--space-2) + 2px);
+  height: calc(1lh + 2 * var(--space-2) + 2px);
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

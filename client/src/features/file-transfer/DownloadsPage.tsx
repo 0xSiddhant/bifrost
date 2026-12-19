@@ -80,11 +80,15 @@ export function DownloadsPage() {
           <option value="name">Name</option>
           <option value="size">Size</option>
         </Select>
-        {sseStatus === 'open' ? (
-          <span className="badge badge--ok">● live</span>
-        ) : (
-          <span className="badge">○ reconnecting…</span>
-        )}
+        {/* As tall as the fields' boxes, so the badge centres on them, not
+            on the boxes and their labels together. */}
+        <span className="toolbar__status">
+          {sseStatus === 'open' ? (
+            <span className="badge badge--ok">● live</span>
+          ) : (
+            <span className="badge">○ reconnecting…</span>
+          )}
+        </span>
       </div>
 
       {entries === null ? (
