@@ -35,15 +35,26 @@ export function serializeSnapshot(
 }
 
 /**
- * True when `existing` (the committed file) holds the same snapshot as `next`
- * apart from the date it was generated. A refresh that finds nothing new
- * upstream then leaves the file as it is, so the release step that runs it
- * shows no diff. `generatedAt` is always the first field (`serializeSnapshot`).
+ * True when `existing` (the committed file) holds the same data as `next`,
+ * whatever the date it was generated and the upstream commit it was read at.
+ * A refresh that finds no template, licence or rule changed then leaves the
+ * file as it is, so the release step that runs it shows no diff: an upstream
+ * commit that touches nothing the tool uses (choosealicense.com's site pages,
+ * its translations) is not a change, and the file keeps citing the commit its
+ * data was read at, which still holds that data. Both fields are on the first
+ * line (`serializeSnapshot`); every template and licence is below it.
  */
 export function sameSnapshot(existing: string | null, next: string): boolean {
   if (existing === null) return false;
-  const undated = (text: string) => text.replace(/^\{"generatedAt":"\d{4}-\d{2}-\d{2}",/, '{');
-  return undated(existing) === undated(next);
+  const dataOnly = (text: string) => {
+    const end = text.indexOf('\n');
+    const head = text
+      .slice(0, end)
+      .replace(/"generatedAt":"\d{4}-\d{2}-\d{2}",/, '')
+      .replace(/"commit":"[0-9a-f]{40}",/, '');
+    return head + text.slice(end);
+  };
+  return dataOnly(existing) === dataOnly(next);
 }
 
 export interface NeedleHit {
