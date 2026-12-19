@@ -1,6 +1,30 @@
 # Changelog
 
 
+## v2.4.0
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.4...v2.4.0)
+
+### 🚀 Enhancements
+
+- **client:** Download each editor's file beside save to pensieve ([#138](https://github.com/0xSiddhant/bifrost/pull/138))
+- **plan-45:** Import from a github link in four editors ([#139](https://github.com/0xSiddhant/bifrost/pull/139))
+- **plan-46:** Edda github preview and callouts on every markdown surface ([#140](https://github.com/0xSiddhant/bifrost/pull/140))
+- **plan-47:** Boilerplate, .gitignore and licence files from a snapshot ([#149](https://github.com/0xSiddhant/bifrost/pull/149))
+
+### 🩹 Fixes
+
+- **client:** Keep a departed tab's drafts and offer them at once ([#141](https://github.com/0xSiddhant/bifrost/pull/141))
+- **ops:** Treat an upstream commit that changes no data as nothing new ([#152](https://github.com/0xSiddhant/bifrost/pull/152))
+
+### 📖 Documentation
+
+- Sync agent context before the release after v2.3.4 ([#151](https://github.com/0xSiddhant/bifrost/pull/151))
+
+### ❤️ Contributors
+
+- 0xSiddhant
+
 ## v2.3.4
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.3...v2.3.4)

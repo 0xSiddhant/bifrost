@@ -187,7 +187,7 @@ Install it from the latest release:
 <!-- CLI_INSTALL_START -->
 
 ```bash
-npm install -g https://github.com/0xSiddhant/bifrost/releases/download/v2.3.4/bifrost-cli-2.3.4.tgz
+npm install -g https://github.com/0xSiddhant/bifrost/releases/download/v2.4.0/bifrost-cli-2.4.0.tgz
 ```
 
 <!-- CLI_INSTALL_END -->
