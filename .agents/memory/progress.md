@@ -4,7 +4,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 
 ## Now
 
-- **Latest release:** `v2.3.4` (2026-12-17).
+- **Latest release:** `v2.4.0` (2026-12-19).
 - **Last plan:** PLAN-47, the Boilerplate tool: `.gitignore` and licence files from a bundled snapshot of GitHub's data (#149).
 - **Next:** no numbered plan is drafted. PLAN-99's backlog rows become numbered plans when scheduled.
 
@@ -88,4 +88,4 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - **August–September: Ollivanders and the CLI.** The toolbox, the Pensieve, Groot, Atlas, Brotli, Mermaid and PDF export, offline mode, download folders, diff export, the `bifrost` CLI, Saga and the Guide panel (`v1.4.0`, 09-12). Then pagination.
 - **October: an API you can trust, and two builds.** Response schemas and contract tests behind browser journeys, black-box API tests, load testing, a standalone public site with no server, a separate web host and API server, `/api/v1`, API docs and per-process Docker images (`v2.0.0`, 10-25). Then load performance (Lighthouse 60 → 93) and the Halloween world (`v2.1.0`, 10-29; `v2.1.1` an audit fix).
 - **November: documents and drafts.** First-load CSS took the public site to Lighthouse 96 (`v2.2.0`, 11-21). Then the Yule world became the default; Runestone gained JSONC, then JSON Lines with a record navigator; editor drafts became per tab; Heimdall can manage staged uploads and downloads; the standalone site ships as a GHCR image on each release. CI dropped WebKit (run by hand before a release) and skips documentation-only changes. The `.agents/` files were cut from about 2 MB to what a session needs (owner, 11-27).
-- **December: editors that reach out.** Every editor downloads its own file; From URL opens a public GitHub file in four editors (PLAN-45); Edda shows a document as GitHub's API renders it, on a click, and draws GitHub's callouts on every Markdown surface (PLAN-46); Diagon Alley's Boilerplate makes a `.gitignore` or a `LICENSE` from a bundled snapshot of GitHub's templates and licences (PLAN-47).
+- **December: editors that reach out.** Every editor downloads its own file; From URL opens a public GitHub file in four editors (PLAN-45); Edda shows a document as GitHub's API renders it, on a click, and draws GitHub's callouts on every Markdown surface (PLAN-46); Diagon Alley's Boilerplate makes a `.gitignore` or a `LICENSE` from a bundled snapshot of GitHub's templates and licences (PLAN-47) (`v2.4.0`, 12-19).
