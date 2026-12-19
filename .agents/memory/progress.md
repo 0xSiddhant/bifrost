@@ -62,7 +62,7 @@ Where Bifrost stands. The code is the source of truth; this file is a map. Updat
 | 47 | Boilerplate: `.gitignore` and licence tool | done | #149 |
 | 99 | Future backlog | reference | |
 
-Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's named after the script (#138); drafts that survive a discarded tab, offered to a new tab at once (#141).
+Outside any plan: the Halloween world (#110) and the Yule world (#118), which is the default theme now; Heimdall's staged-upload actions (#123) and downloads management (#126); CI without WebKit, skipping docs-only changes (#125); the standalone site's GHCR image and deploy script (`publish-image.yml`); a Download beside Save to Pensieve on every Ollivanders editor, Loki's named after the script (#138); drafts that survive a discarded tab, offered to a new tab at once (#141); the QR card's recovery after oversized text (#150); Dependabot's vite and semver security fixes (#146, #148), released as `v2.3.4`.
 
 ## Open owner checks
 
@@ -77,11 +77,10 @@ Things only the owner can check, from merged work. Remove a line once it is chec
 - PLAN-43: Chrome's and Safari's own Duplicate tab keep separate drafts; ⌘⇧T brings the draft back; Safari on iPhone unloading a background tab restores it without an offer; a device with a pre-update draft is offered it once.
 - #141: closing a tab and opening the same editor in a new tab shows Restore at once; in Chrome, a tab with unsaved edits discarded by Memory Saver (or from `chrome://discards`), left while another tab works in the same editor, comes back with its draft; Safari on iPhone, the same for a tab it unloaded.
 - #138: on an iPhone and iPad, each editor's Download saves its file on the standalone site (the object URL now outlives the click by 40 s for WebKit), and the editor heads wrap cleanly.
-- PLAN-44: on an iPhone and iPad, a `.jsonl` picked from Files opens as JSONL (Safari may give it no type), the Record Navigator fits and its line entry brings up the number pad; `./bifrost test e2e webkit` before the release.
-- PLAN-45: `./bifrost test e2e webkit`, and on an iPhone or iPad the From URL dialog (focus, Esc, the Gist chooser) and the wrapped editor toolbars. From both the built hub and the standalone site, on a network with its own budget, import a public `package.json`, a commented `tsconfig.json`, a README, and a Gist file over about 1 MB (it is truncated, so this confirms `gist.githubusercontent.com` answers CORS; if not, list such files as too large, one line in `import.ts`).
-
-- PLAN-46: `./bifrost test e2e webkit`, and on an iPhone or iPad the preview's Bifrost | GitHub switch, a real **Render with GitHub** (Safari's preflight for the JSON request), the GitHub surface's layout in both pane modes, and its palette following a light and a dark theme.
-- PLAN-47: `./bifrost test e2e webkit`; in Safari on a Mac and on an iPhone or iPad, the names Download gives the two files (Chromium saves `gitignore` and `LICENSE`; the pane assumes a browser may drop the dot), and the pane at phone width. A `.gitignore` and `LICENSE` from the tool used in a scratch repository: `git status` ignores what it should, and GitHub's own detector recognises the licence.
+- PLAN-44: on an iPhone and iPad, a `.jsonl` picked from Files opens as JSONL (Safari may give it no type), the Record Navigator fits and its line entry brings up the number pad.
+- PLAN-45: on an iPhone or iPad, the From URL dialog (focus, Esc, the Gist chooser) and the wrapped editor toolbars. From both the built hub and the standalone site, on a network with its own budget, import a public `package.json`, a commented `tsconfig.json`, a README, and a Gist file over about 1 MB (it is truncated, so this confirms `gist.githubusercontent.com` answers CORS; if not, list such files as too large, one line in `import.ts`).
+- PLAN-46: on an iPhone or iPad, the preview's Bifrost | GitHub switch, a real **Render with GitHub** (Safari's preflight for the JSON request), the GitHub surface's layout in both pane modes, and its palette following a light and a dark theme.
+- PLAN-47: in Safari on a Mac and on an iPhone or iPad, the names Download gives the two files (Chromium and Playwright's WebKit save `gitignore` and `LICENSE`; the page says to restore the dot), and the page at phone width; GitHub's own detector recognises a `LICENSE` made by the tool.
 
 ## Journey
 
