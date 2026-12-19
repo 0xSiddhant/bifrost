@@ -1,9 +1,10 @@
 import fs from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { downloadBytes } from '../support/files.js';
 import { fromRepoRoot } from '../support/paths.js';
 import { routes } from '../support/journey.js';
 import { makePdf } from '../support/pdf.js';
+import { stubGithub } from '../support/github-stub.js';
 import { test, expect } from '../support/standalone-fixtures.js';
 import { mainNav, navigate, press, typeIntoEditor } from '../support/ui.js';
 
@@ -20,12 +21,24 @@ function sheet(page: Page) {
   return page.getByRole('alertdialog', { name: SHEET_TITLE });
 }
 
+/** Clicks `button` and reads back the file the page hands over. */
+async function downloaded(page: Page, button: Locator): Promise<{ name: string; text: string }> {
+  const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  return { name: file.suggestedFilename(), text: (await downloadBytes(file)).toString('utf8') };
+}
+
+/** The Download beside Save to Pensieve, on every editor. */
+function downloadButton(page: Page) {
+  return page.getByRole('button', { name: 'Download', exact: true });
+}
+
 /** Every page the standalone site ships, cold-loaded by the stub-counter check. */
 const STANDALONE_PAGES = [
   '/',
   '/ollivanders',
   '/diagon-alley',
   '/diagon-alley/base64',
+  '/boilerplate',
   '/runestone',
   '/variant',
   '/edda',
@@ -278,16 +291,22 @@ test.describe('standalone features', () => {
       await page.goto('/runestone');
       await page.getByLabel('Document title').fill('Standalone stone');
       await typeIntoEditor(page, '{"realm":"midgard","bridges":[1,2,3]}');
+
+      // Download, beside Save, needs no hub at all.
+      const direct = await downloaded(page, downloadButton(page));
+      expect(direct.name).toBe('standaloneStone.json');
+      expect(direct.text).toContain('midgard');
+      expect(await stubCalls(page)).toHaveLength(0);
+
       await page.getByRole('button', { name: 'Save to Pensieve' }).click();
       await expect(sheet(page)).toBeVisible();
       expect(await stubCalls(page)).toHaveLength(1);
 
-      const [file] = await Promise.all([
-        page.waitForEvent('download'),
-        sheet(page).getByRole('button', { name: 'Download instead' }).click(),
-      ]);
-      expect(file.suggestedFilename()).toMatch(/\.json$/);
-      expect((await downloadBytes(file)).toString('utf8')).toContain('midgard');
+      const instead = await downloaded(
+        page,
+        sheet(page).getByRole('button', { name: 'Download instead' }),
+      );
+      expect(instead).toEqual(direct);
       await expect(sheet(page)).toBeHidden();
     },
   );
@@ -303,21 +322,108 @@ test.describe('standalone features', () => {
       routes('/atlas'),
     ],
   ] as const) {
-    test(`${kind}: edit, then Download instead of saving`, tags, async ({ page }) => {
+    test(`${kind}: edit, then Download, or Download instead of saving`, tags, async ({ page }) => {
       await page.goto(`/${kind}`);
       await page.getByLabel('Document title').fill(`Standalone ${kind}`);
       await typeIntoEditor(page, content);
+
+      const direct = await downloaded(page, downloadButton(page));
+      expect(direct.name).toBe(`standalone${kind[0]?.toUpperCase()}${kind.slice(1)}${ext}`);
+      expect(direct.text).toContain(kind === 'edda' ? 'Yggdrasil' : 'midgard');
+
       await page.getByRole('button', { name: 'Save to Pensieve' }).click();
-      const [file] = await Promise.all([
-        page.waitForEvent('download'),
-        sheet(page).getByRole('button', { name: 'Download instead' }).click(),
-      ]);
-      expect(file.suggestedFilename()).toMatch(new RegExp(`\\${ext}$`));
-      expect((await downloadBytes(file)).toString('utf8')).toContain(
-        kind === 'edda' ? 'Yggdrasil' : 'midgard',
+      const instead = await downloaded(
+        page,
+        sheet(page).getByRole('button', { name: 'Download instead' }),
       );
+      expect(instead).toEqual(direct);
     });
   }
+
+  // PLAN-45: From URL needs no hub. The browser asks GitHub (stubbed here; the
+  // guard fails any unstubbed call), and no hub stub is touched.
+  test(
+    'From URL opens a GitHub file in each editor with no hub',
+    routes('/runestone', '/edda', '/groot', '/atlas'),
+    async ({ page, stubCalls }) => {
+      const files: Record<string, { path: string; body: string; see: string }> = {
+        runestone: { path: 'bridge.json', body: '{"realm": "midgard"}', see: 'midgard' },
+        edda: { path: 'notes.md', body: '# Völuspá\n', see: 'Völuspá' },
+        groot: { path: 'realm.yaml', body: 'realm: asgard\n', see: 'asgard' },
+        atlas: {
+          path: 'realms.xml',
+          body: '<realms><realm name="vanaheim"/></realms>\n',
+          see: 'vanaheim',
+        },
+      };
+      const stub = await stubGithub(page, (request) => {
+        const hit = Object.values(files).find(
+          (file) =>
+            request.url ===
+            `https://api.github.com/repos/acme/bridge/contents/${file.path}?ref=main`,
+        );
+        return hit
+          ? {
+              body: hit.body,
+              headers: {
+                'content-type': 'application/vnd.github.raw+json; charset=utf-8',
+                'x-ratelimit-limit': '60',
+                'x-ratelimit-remaining': '57',
+              },
+            }
+          : undefined;
+      });
+      for (const [kind, file] of Object.entries(files)) {
+        await page.goto(`/${kind}`);
+        await press(page, page.getByRole('button', { name: 'From URL' }));
+        const dialog = page.getByRole('dialog', { name: 'Import from a GitHub link' });
+        await dialog
+          .getByLabel('GitHub link')
+          .fill(`github.com/acme/bridge/blob/main/${file.path}`);
+        await press(page, dialog.getByRole('button', { name: 'Load' }));
+        await expect(dialog).toBeHidden();
+        await expect(
+          page.getByRole('status').filter({ hasText: `Imported ${file.path}` }),
+        ).toBeVisible();
+        await expect(page.locator('.cm-content').filter({ visible: true }).first()).toContainText(
+          file.see,
+        );
+        expect(await stubCalls(page), kind).toEqual([]);
+      }
+      expect(stub.requests).toHaveLength(4);
+      stub.assertNoUnhandled();
+    },
+  );
+
+  // PLAN-46: Edda's GitHub preview needs no hub either. Render sends the text
+  // to GitHub (stubbed) once, and no hub stub is touched.
+  test('Edda renders with GitHub with no hub', routes('/edda'), async ({ page, stubCalls }) => {
+    const stub = await stubGithub(page, (request) =>
+      request.method === 'POST' && request.url === 'https://api.github.com/markdown'
+        ? {
+            body: '<h1>Völuspá</h1><p>Rendered by GitHub.</p>',
+            headers: {
+              'content-type': 'text/html;charset=utf-8',
+              'x-ratelimit-limit': '60',
+              'x-ratelimit-remaining': '56',
+            },
+          }
+        : undefined,
+    );
+    await page.goto('/edda');
+    await typeIntoEditor(page, '# Völuspá\n');
+    const pane = page.getByRole('group', { name: 'Pane' });
+    if (await pane.isVisible()) await press(page, pane.getByRole('button', { name: 'Preview' }));
+    await press(
+      page,
+      page.getByRole('group', { name: 'Preview surface' }).getByRole('button', { name: 'GitHub' }),
+    );
+    await press(page, page.getByRole('button', { name: 'Render with GitHub' }));
+    await expect(page.locator('.gh-preview .markdown-body')).toContainText('Rendered by GitHub.');
+    expect(stub.requests.filter((request) => request.method === 'POST')).toHaveLength(1);
+    expect(await stubCalls(page)).toEqual([]);
+    stub.assertNoUnhandled();
+  });
 
   test('a hub-only hand-off (the Pensieve button) shows the sheet over the page', async ({
     page,
@@ -343,6 +449,11 @@ test.describe('standalone features', () => {
     await page.getByRole('button', { name: 'Run' }).click();
     await expect(page.locator('.loki-output__body')).toContainText('from the hearth');
     await expect(page.locator('.loki-line--result')).toContainText('42');
+
+    // The script names nothing, so the download gets a relic title, camelCase.
+    const file = await downloaded(page, downloadButton(page));
+    expect(file.text).toBe('console.log("from the hearth"); 6 * 7');
+    expect(file.name).toMatch(/^\p{Ll}+(?:\p{Lu}\p{Ll}+)+\.js$/u);
   });
 
   test('the toolbox computes in place', routes('/diagon-alley'), async ({ page }) => {
@@ -351,6 +462,34 @@ test.describe('standalone features', () => {
     await panel.getByLabel('Text', { exact: true }).fill('héllo 🌉');
     await expect(panel.getByLabel('Base64', { exact: true })).toHaveValue('aMOpbGxvIPCfjIk=');
   });
+
+  // PLAN-47: the snapshot is bundled, so both files are made with no hub and
+  // no other host (the no-request guard fails anything but a build file).
+  test(
+    'Boilerplate makes a .gitignore and a LICENSE with no hub',
+    routes('/boilerplate'),
+    async ({ page, stubCalls }) => {
+      await page.goto('/boilerplate');
+      await page.getByLabel('Filter templates').fill('node');
+      await page.getByRole('checkbox', { name: 'Node', exact: true }).check();
+      const output = page.getByRole('region', { name: 'The combined .gitignore' });
+      await expect(output).toContainText('### Node ###');
+      await expect(output).toContainText('node_modules/');
+      const gitignore = await downloaded(page, page.getByRole('button', { name: 'Download' }));
+      expect(gitignore.name).toBe('gitignore');
+      expect(gitignore.text.startsWith('### Node ###\n')).toBe(true);
+
+      await page.getByRole('button', { name: 'License', exact: true }).click();
+      await page.getByLabel('Copyright holder').fill('Ada Lovelace');
+      await expect(page.getByRole('region', { name: 'The MIT License text' })).toContainText(
+        'Ada Lovelace',
+      );
+      const licence = await downloaded(page, page.getByRole('button', { name: 'Download' }));
+      expect(licence.name).toBe('LICENSE');
+      expect(licence.text).toContain('Ada Lovelace');
+      expect(await stubCalls(page)).toEqual([]);
+    },
+  );
 
   test('Saga presents a dropped PDF', routes('/saga'), async ({ page }) => {
     await page.goto('/saga');

@@ -54,7 +54,7 @@ function hubRoute(element: ReactNode): ReactNode {
  * Nav is three category tabs (was a flat seven that overflowed the mobile bar).
  * Each tab is a hub page whose tools live as cards there and keep their own
  * routes: Midgard (Send/Receive/Hermes/Join Bifrost), Ollivanders (Runestone/
- * Variant/Edda), Diagon Alley (Nimbus and Portkey, plus the tools that expand
+ * Variant/Edda), Diagon Alley (Nimbus, Portkey and Boilerplate, plus the tools that expand
  * in place at /diagon-alley/:toolId rather than owning a route). A tab
  * appears only when this build ships one of its features (core/features.ts,
  * PLAN-35). Heimdall is deliberately absent — it opens via gesture/shortcut only.
@@ -90,7 +90,7 @@ const NAV: NavCategory[] = [
     to: '/diagon-alley',
     label: 'Diagon Alley',
     icon: <SparklesIcon size={18} />,
-    match: ['/nimbus', '/portkey'],
+    match: ['/nimbus', '/portkey', '/boilerplate'],
     category: 'diagon-alley',
   },
 ];
@@ -373,6 +373,7 @@ export function App() {
               <Route path="/saga/:slug" element={hubRoute(<pages.SagaPage />)} />
               <Route path="/nimbus" element={<pages.NimbusPage />} />
               <Route path="/portkey" element={<pages.PortkeyPage />} />
+              <Route path="/boilerplate" element={<pages.BoilerplatePage />} />
               <Route path="*" element={__HUB__ ? <NotFoundPage /> : <StandaloneFallback />} />
             </Routes>
           </Suspense>

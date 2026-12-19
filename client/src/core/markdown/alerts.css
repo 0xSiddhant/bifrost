@@ -1,0 +1,56 @@
+/* GitHub's callouts in Bifrost's own Markdown surfaces (PLAN-46): the live
+   preview, the share page, the guide panel and Saga's slides (.md-preview) and
+   the file-preview modal (.preview-markdown). The export carries the same
+   rules in its own <style> (features/edda/exportHtml.ts).
+
+   Scoped to those surfaces on purpose: Edda's GitHub surface shows GitHub's
+   own callouts in GitHub's own stylesheet (.markdown-body), and these rules
+   must not reach it.
+
+   Tokens only. The tone is a border and a faint tint, never the text: the
+   title and body stay in --text, so a theme's --ok or --warn never has to pass
+   the text-contrast floor. The tint is a color-mix(); a browser without it
+   keeps the plain --surface-2 declared first. */
+
+:is(.md-preview, .preview-markdown) .markdown-alert {
+  --alert-tone: var(--accent);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-left: 4px solid var(--alert-tone);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-2);
+  background: color-mix(in srgb, var(--alert-tone) 10%, transparent);
+  color: var(--text);
+}
+
+:is(.md-preview, .preview-markdown) .markdown-alert-tip {
+  --alert-tone: var(--ok);
+}
+
+:is(.md-preview, .preview-markdown) .markdown-alert-important {
+  --alert-tone: var(--accent-2);
+}
+
+:is(.md-preview, .preview-markdown) .markdown-alert-warning {
+  --alert-tone: var(--warn);
+}
+
+:is(.md-preview, .preview-markdown) .markdown-alert-caution {
+  --alert-tone: var(--danger);
+}
+
+:is(.md-preview, .preview-markdown) .markdown-alert-title {
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+  color: var(--text);
+}
+
+:is(.md-preview, .preview-markdown) .markdown-alert > :last-child {
+  margin-bottom: 0;
+}
+
+@media print {
+  :is(.md-preview, .preview-markdown) .markdown-alert {
+    break-inside: avoid;
+  }
+}

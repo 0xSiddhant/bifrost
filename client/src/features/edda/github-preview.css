@@ -1,0 +1,216 @@
+/* Edda's GitHub surface (PLAN-46), loaded with its lazy chunk. It fills the
+   preview pane's frame (edda.css: .edda-preview-wrap, .edda-pane-head): the
+   header, GitHub's render, and a footer that always says what is sent. The
+   header, the empty state and the footer are Bifrost's, in theme tokens;
+   inside .markdown-body the look is GitHub's own stylesheet
+   (github-markdown.css), background included, so its contrast is GitHub's and
+   does not depend on the Bifrost theme. */
+
+.gh-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The header's own pieces: the state beside the switch, then the budget and
+   the action, pushed to the far end (and onto their own row when the pane is
+   too narrow for one). */
+.gh-head-state:empty {
+  display: none;
+}
+
+.gh-head-meta {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+/* The render's state in the header: a word, with a dot in its tone. The tone
+   is never the text's colour, so a theme's --warn needs no text contrast. */
+.gh-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.gh-state::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--gh-state-tone, var(--text-muted));
+}
+
+.gh-state--busy {
+  --gh-state-tone: var(--accent);
+}
+
+.gh-state--ok {
+  --gh-state-tone: var(--ok);
+}
+
+.gh-state--stale {
+  --gh-state-tone: var(--warn);
+}
+
+.gh-state--fail {
+  --gh-state-tone: var(--danger);
+}
+
+.gh-budget {
+  white-space: nowrap;
+  cursor: help;
+}
+
+.gh-preview__error {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.gh-preview__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* GitHub's page pads its Markdown box; the pane's box is this one, and its
+   background fills the pane however short the document. */
+.gh-preview .markdown-body {
+  min-height: 100%;
+  padding: var(--space-5) var(--space-6);
+}
+
+@media (max-width: 767px) {
+  .gh-preview .markdown-body {
+    padding: var(--space-4);
+  }
+}
+
+/* Before the first render: one call to action, in the middle of the pane. */
+.gh-empty {
+  box-sizing: border-box;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+
+.gh-empty__title {
+  margin: 0;
+  text-wrap: balance;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.gh-empty__text {
+  max-width: 28rem;
+  text-wrap: pretty;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* What a render sends, always on the surface, kept to a line or two. */
+.gh-preview__foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.gh-preview__foot > .caption {
+  flex: 1 1 22rem;
+  margin: 0;
+}
+
+.gh-preview__about {
+  flex: 0 1 auto;
+  font-size: var(--text-xs);
+}
+
+.gh-preview__about summary {
+  color: var(--accent-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gh-preview__about[open] {
+  flex-basis: 100%;
+}
+
+.gh-preview__about > .caption {
+  margin: var(--space-1) 0 0;
+  max-width: 60rem;
+}
+
+/* Bifrost's base rules reach every element (core/base.css); inside GitHub's
+   look they are undone, so the pane shows GitHub's typography and images. */
+.gh-preview .markdown-body :is(h1, h2, h3, h4) {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+
+.gh-preview .markdown-body :is(img, video) {
+  display: inline;
+}
+
+/* GitHub's page hides its "Footnotes" heading for sight; the stylesheet does
+   not carry the rule, so it is here. */
+.gh-preview .markdown-body .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Edda draws a Mermaid block here; GitHub's own page would draw it with its
+   own script. Sized as on Bifrost's surface (core/ui/ui.css). */
+.gh-preview .markdown-body figure.mermaid {
+  margin: 0 0 var(--space-4);
+  text-align: center;
+}
+
+.gh-preview .markdown-body figure.mermaid svg {
+  max-width: 100% !important;
+  height: auto;
+  margin-inline: auto;
+}
+
+.gh-preview .markdown-body figure.mermaid--error {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+}

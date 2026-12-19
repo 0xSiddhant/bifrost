@@ -1,5 +1,14 @@
 import { forwardRef, useCallback, useMemo, useRef } from 'react';
 import { useCodeCopy, useMermaidDiagrams } from '../markdown';
+import { useThemeMode } from '../theme/useThemeMode';
+
+/**
+ * Whose look the HTML is shown in. `bifrost` is the themed `.md-preview`
+ * surface every local render uses. `github` is Edda's GitHub surface
+ * (PLAN-46): GitHub's own stylesheet (`.markdown-body`, loaded by that
+ * surface) in its light or dark palette by the theme's mode.
+ */
+export type MarkdownSurface = 'bifrost' | 'github';
 
 /**
  * Renders already-sanitized HTML from `renderMarkdown` into the themed preview
@@ -15,11 +24,16 @@ import { useCodeCopy, useMermaidDiagrams } from '../markdown';
  * It lives in `core/ui/` since PLAN-30 rather than in `features/edda/`, where
  * it started: the guide panel is a third consumer, and `core/` reaching into a
  * feature to render its own drawer would have the dependency backwards.
+ *
+ * On the GitHub surface the diagram pass still runs (GitHub's HTML is given
+ * Edda's placeholders, PLAN-46), but the copy buttons do not: GitHub's code
+ * blocks are not all `pre > code`, and the surface shows GitHub's output as
+ * GitHub sent it.
  */
 export const MarkdownPreview = forwardRef<
   HTMLDivElement,
-  { html: string; className?: string; module?: string }
->(function MarkdownPreview({ html, className, module = 'edda' }, ref) {
+  { html: string; className?: string; module?: string; surface?: MarkdownSurface }
+>(function MarkdownPreview({ html, className, module = 'edda', surface = 'bifrost' }, ref) {
   const innerRef = useRef<HTMLDivElement>(null);
   // The pass needs the node; the parent needs it too (scroll sync, anchors).
   const setRefs = useCallback(
@@ -30,8 +44,9 @@ export const MarkdownPreview = forwardRef<
     },
     [ref],
   );
+  const mode = useThemeMode();
   useMermaidDiagrams(innerRef, html, module);
-  useCodeCopy(innerRef, html);
+  useCodeCopy(innerRef, html, surface === 'bifrost');
 
   // Memoized, and it is load-bearing rather than a micro-optimisation: React
   // compares this prop **by object identity**, so an inline `{ __html }`
@@ -41,10 +56,11 @@ export const MarkdownPreview = forwardRef<
   // them in, and it was re-parsing the whole document each time anyway.
   const markup = useMemo(() => ({ __html: html }), [html]);
 
+  const base = surface === 'github' ? `markdown-body gh-scheme-${mode}` : 'md-preview';
   return (
     <div
       ref={setRefs}
-      className={`md-preview${className ? ` ${className}` : ''}`}
+      className={`${base}${className ? ` ${className}` : ''}`}
       dangerouslySetInnerHTML={markup}
     />
   );

@@ -1,4 +1,9 @@
-# Example deck
+# Examples
+
+- **`local-first-lan.md`**: a talk written as a Saga deck (below).
+- **`github-markdown-showcase.md`**: every construct GitHub renders in a Markdown file (at the end).
+
+## Example deck
 
 `local-first-lan.md` is a complete conference-length talk, written as a Saga
 deck. It is here to be *presented*, not just read — it exercises every part of
@@ -38,3 +43,19 @@ Saga's notes panel (`N`, or the Notes button):
 The colon is what makes it a note rather than an ordinary comment, and it
 belongs on its own line. Edda's toolbar has a **Note** button that writes both
 for you.
+
+## GitHub Markdown showcase
+
+`github-markdown-showcase.md` is laid out like a project README (a centred
+header, badges, a jump bar) and then walks through everything GitHub renders:
+text styles, headings, links, images, nested and task lists, quotes, all five
+callouts, highlighted code in seven languages, an aligned table, a Mermaid
+diagram, math, footnotes, collapsible sections and the HTML GitHub allows,
+emoji, and the comment-style extras.
+
+Open it in **Edda** (Import, or From URL on its GitHub link) and flip the
+preview between **Bifrost** and **GitHub**: Bifrost's own renderer and GitHub's
+should agree on everything except what the GitHub surface says differs (line
+breaks in comment style, math, mentions and relative links). Rendering it with
+GitHub sends its text to GitHub's API and spends one of the network's 60
+requests an hour (`docs/github-preview.md`).

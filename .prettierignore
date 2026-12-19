@@ -1,0 +1,4 @@
+# Boilerplate's snapshot (PLAN-47) is written by `./bifrost boilerplate`: one
+# record per line with every / escaped, which boilerplateData.test.ts checks.
+# Prettier would pretty-print it and the test would fail.
+client/src/features/boilerplate/data/*.json

@@ -84,6 +84,35 @@ describe('MarkdownPreview', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
+  it("shows GitHub's surface in the theme's palette, following a theme change", async () => {
+    document.documentElement.style.colorScheme = 'dark';
+    act(() => root.render(<MarkdownPreview surface="github" html="<p>x</p>" className="extra" />));
+    const node = container.firstElementChild;
+    expect(node?.className).toBe('markdown-body gh-scheme-dark extra');
+
+    await act(async () => {
+      document.documentElement.style.colorScheme = 'light';
+      document.documentElement.setAttribute('data-theme', 'daybreak');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.firstElementChild?.className).toBe('markdown-body gh-scheme-light extra');
+    expect(container.querySelector('.md-preview')).toBeNull();
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('keeps the diagram pass on the GitHub surface and drops the copy buttons', async () => {
+    const html = `<pre class="mermaid-src">graph TD\n  A--&gt;B</pre><pre><code>const x = 1;</code></pre>`;
+    act(() => root.render(<MarkdownPreview surface="github" html={html} />));
+    await settle();
+    expect(container.querySelector('figure.mermaid svg')).not.toBeNull();
+    expect(container.querySelector('button')).toBeNull();
+
+    // The Bifrost surface still gets its copy button for the same block.
+    act(() => root.render(<MarkdownPreview html="<pre><code>const x = 1;</code></pre>" />));
+    await settle();
+    expect(container.querySelector('button')).not.toBeNull();
+  });
+
   it('still forwards its node to the parent (scroll sync, anchor jumps)', () => {
     const seen: (HTMLDivElement | null)[] = [];
     act(() =>

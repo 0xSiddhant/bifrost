@@ -32,6 +32,11 @@ const TOKENS = [
   '--text',
   '--text-muted',
   '--accent',
+  // The callouts' tones (PLAN-46).
+  '--accent-2',
+  '--ok',
+  '--warn',
+  '--danger',
   '--border',
   '--radius-md',
   '--font-body',
@@ -143,6 +148,24 @@ ${vars}
     figure.mermaid--error figcaption { font-size: 0.85rem; margin-bottom: 0.5rem; }
     .pagebreak { height: 0; }
 
+    /* GitHub's callouts (PLAN-46), as core/markdown/alerts.css draws them in
+       the app: the tone is a border and a faint tint, the text stays --text. */
+    .markdown-alert {
+      --alert-tone: var(--accent, #6ad);
+      border-left: 4px solid var(--alert-tone);
+      border-radius: 0 var(--radius-md, 8px) var(--radius-md, 8px) 0;
+      background: var(--surface-2, #12161f);
+      background: color-mix(in srgb, var(--alert-tone) 10%, transparent);
+      margin: 0 0 1rem;
+      padding: 0.5rem 1rem;
+    }
+    .markdown-alert-tip { --alert-tone: var(--ok, #4ade80); }
+    .markdown-alert-important { --alert-tone: var(--accent-2, #8b7cf6); }
+    .markdown-alert-warning { --alert-tone: var(--warn, #fbbf24); }
+    .markdown-alert-caution { --alert-tone: var(--danger, #f87171); }
+    .markdown-alert-title { font-weight: 600; margin-bottom: 0.25rem; }
+    .markdown-alert > :last-child { margin-bottom: 0; }
+
     /* Ink on paper, whatever theme this file was exported from — browsers drop
        backgrounds when printing, so the tokens have to be overridden rather
        than relied on. */
@@ -154,6 +177,10 @@ ${vars}
         --text: #16181d;
         --text-muted: #52525b;
         --accent: #1f2937;
+        --accent-2: #6d28d9;
+        --ok: #15803d;
+        --warn: #b45309;
+        --danger: #b91c1c;
         --border: #9ca3af;
       }
       body { background: #ffffff; color: #16181d; }
@@ -163,7 +190,7 @@ ${vars}
       figure.mermaid--screen { display: none; }
       figure.mermaid--print { display: block; }
       /* Nothing that reads as one unit may be cut in half by a page edge. */
-      pre, table, blockquote, figure { break-inside: avoid; }
+      pre, table, blockquote, figure, .markdown-alert { break-inside: avoid; }
       h1, h2, h3, h4, h5, h6 { break-after: avoid; }
       .pagebreak { break-after: page; }
     }

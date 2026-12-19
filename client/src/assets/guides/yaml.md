@@ -25,6 +25,14 @@ YAML ("YAML Ain't Markup Language") trades JSON's brackets and quotes for indent
 - Two list items at slightly different indentation levels, intended to be siblings — YAML reads the difference as one item nested inside the other rather than a typo to forgive.
 - Writing a value that looks like a number or boolean when a literal string was intended (a version string `3.10`, a "no" answer, a leading-zero code) without quoting it — see the `country: no` example above; the same shape of surprise applies to numbers and dates too.
 
+## Import from a GitHub link
+
+**From URL**, beside Import, opens a public `.yaml` or `.yml` file from GitHub (a workflow, a Compose file, a chart's values): paste the file's link (`github.com/<owner>/<repo>/blob/<branch>/<path>`, or its `raw.githubusercontent.com` address) or a Gist's link, and it opens exactly as a file you picked would, with the same size limit.
+
+- **Your browser asks GitHub directly**, and only when you press **Load**; Bifrost's server is not involved. It is the one thing in this editor that contacts another site. GitHub sees your IP address and which file you asked for, never your document.
+- **GitHub allows 60 of these requests an hour per network**, shared by every device on it, and the dialog shows what is left. A branch whose name has a `/` in it can take up to three. A private repository cannot be read: GitHub answers as if the file were not there.
+- **Copy link** makes a `/groot?from=<link>` address that opens the dialog with the link filled in, for a README badge or a message. Nothing is fetched until whoever opens it presses Load.
+
 ## Example
 
 ```yaml

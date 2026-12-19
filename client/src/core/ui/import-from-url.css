@@ -1,0 +1,83 @@
+/* From URL (PLAN-45): the GitHub import dialog, loaded with the editors that
+   open it. Tokens only; every rule anchored on its own classes. */
+
+.ifu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ifu__input {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.ifu__hint {
+  margin: var(--space-1) 0 0;
+}
+
+.ifu__gist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.ifu__legend {
+  padding: 0 var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.ifu__entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.ifu__entry > .caption {
+  grid-column: 2;
+}
+
+.ifu__entry--off {
+  cursor: not-allowed;
+}
+
+.ifu__entry-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.ifu__failure {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--text);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ifu__link {
+  color: var(--accent-text);
+}
+
+.ifu__actions {
+  gap: var(--space-2);
+}
+
+.ifu__budget,
+.ifu__privacy {
+  margin: 0;
+}

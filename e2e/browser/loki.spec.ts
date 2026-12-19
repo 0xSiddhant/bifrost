@@ -1,10 +1,14 @@
 import { test, expect } from '../support/fixtures.js';
 import { Api } from '../support/api.js';
+import { downloadBytes } from '../support/files.js';
 import { routes } from '../support/journey.js';
 import { editorText, isMobile, press, typeIntoEditor, waitForLive } from '../support/ui.js';
 import type { Page } from '@playwright/test';
 
-/** Journey 8 — Loki: a transform, the regex tester, and a Calcifer run under the admin policy. */
+/**
+ * Journey 8 — Loki: a transform and its download (Transforms mode only), the
+ * regex tester, and a Calcifer run under the admin policy.
+ */
 
 /** Desktop shows the transforms in a rail; a phone opens a group's actions as a sheet. */
 async function transform(page: Page, group: string, action: string): Promise<void> {
@@ -31,10 +35,33 @@ async function transform(page: Page, group: string, action: string): Promise<voi
 test.describe('loki', () => {
   test('beautify and minify reshape the buffer', routes('/loki'), async ({ page }) => {
     await page.goto('/loki');
+    const download = page.getByRole('button', { name: 'Download', exact: true });
+    await expect(download).toBeDisabled();
     await typeIntoEditor(page, 'function add(a,b){return a+b}');
     await expect(page.getByRole('status').filter({ hasText: 'Parses cleanly' })).toBeVisible();
     await transform(page, 'Format', 'Beautify');
     await expect(editorText(page)).toContainText('return a + b;');
+    // What the transform made is what downloads, named after its function.
+    await expect(download).toHaveAttribute('title', 'Download add.js');
+    const [file] = await Promise.all([page.waitForEvent('download'), press(page, download)]);
+    expect(file.suggestedFilename()).toBe('add.js');
+    expect((await downloadBytes(file)).toString('utf8')).toContain('return a + b;');
+
+    // Regex mode edits test text, not the script: Download stays where it is,
+    // disabled, so the mode toggle beside it never moves under the finger.
+    // Sideways only: switching modes may scroll the page, which moves it down.
+    const modes = page.getByRole('group', { name: 'Loki mode' });
+    const across = async () => {
+      const box = await modes.boundingBox();
+      return box && { x: box.x, width: box.width };
+    };
+    const before = await across();
+    await press(page, modes.getByRole('button', { name: 'Regex' }));
+    await expect(download).toBeDisabled();
+    expect(await across()).toEqual(before);
+    await press(page, modes.getByRole('button', { name: 'Transforms' }));
+    await expect(download).toBeEnabled();
+
     await transform(page, 'Format', 'Minify');
     await expect(page.locator('.loki-status__minify')).toContainText('smaller');
   });

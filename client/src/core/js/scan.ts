@@ -191,7 +191,9 @@ export function scanJs(code: string): Segment[] {
       i = start;
     }
 
-    // Plain code — accumulate until the next special construct.
+    // Plain code — accumulate until the next special construct. The first
+    // character is always taken: it can only be special here when it is a `/`
+    // that failed as a regex above, and stopping on it again would never end.
     {
       const start = i;
       while (i < len) {
@@ -202,7 +204,7 @@ export function scanJs(code: string): Segment[] {
           c === "'" ||
           c === '"' ||
           c === '`' ||
-          (c === '/' && regexAllowed(lastChar, lastWord))
+          (c === '/' && i > start && regexAllowed(lastChar, lastWord))
         ) {
           break;
         }
@@ -217,5 +219,9 @@ export function scanJs(code: string): Segment[] {
     }
   }
 
+  // An escape as the input's last character steps one past it; only the last
+  // segment can do that.
+  const last = segments.at(-1);
+  if (last && last.end > len) last.end = len;
   return segments;
 }

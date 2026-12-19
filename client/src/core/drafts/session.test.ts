@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { memoryBackend } from './coordinator';
-import { OFFER_GRACE_MS, PRUNE_GRACE_MS, findOffer } from './protocol';
+import { findOffer } from './protocol';
 import { SCRATCH, leftKey, makeEnvelope, parseDeparture, recordKey } from './records';
 import { createTestSession } from './testing';
 import { memoryStorage } from './storage';
@@ -71,99 +71,56 @@ describe('DraftSession (PLAN-43)', () => {
     }
   });
 
-  it('keeps a departed tab’s prune sweep when a quick sweep is asked for meanwhile, and the reverse', async () => {
+  it('sweeps once, shortly after the last request, and not when another tab leaves', async () => {
     vi.useFakeTimers();
     try {
-      let clock = 1_000_000;
-      const session = start({ now: () => clock });
+      const session = start();
       const sweeps = vi.spyOn(session, 'sweepNow').mockResolvedValue(0);
-      // Another tab left: a sweep once its draft can be pruned...
+      session.requestSweep();
+      vi.advanceTimersByTime(1_500);
+      session.requestSweep();
+      vi.advanceTimersByTime(1_999);
+      expect(sweeps).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(sweeps).toHaveBeenCalledTimes(1);
+      // A departed tab's drafts are kept for days: its leaving schedules nothing.
       window.dispatchEvent(
         new StorageEvent('storage', {
           key: leftKey('tab-gone'),
           newValue: '{"instance":"x","at":1}',
         }),
       );
-      // ...then this tab writes its first draft: a sweep shortly after.
-      session.requestSweep();
-      clock += 2_000;
-      vi.advanceTimersByTime(2_000);
+      vi.advanceTimersByTime(60 * 60_000);
       expect(sweeps).toHaveBeenCalledTimes(1);
-      // The prune sweep still runs when its grace is over.
-      clock += PRUNE_GRACE_MS;
-      vi.advanceTimersByTime(PRUNE_GRACE_MS);
-      expect(sweeps).toHaveBeenCalledTimes(2);
-      // And a quick request is not pushed out by a pending prune.
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: leftKey('tab-gone-2'),
-          newValue: '{"instance":"y","at":2}',
-        }),
-      );
-      session.requestSweep();
-      vi.advanceTimersByTime(2_000);
-      expect(sweeps).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('never drops or brings forward a requested sweep, over random request schedules', async () => {
-    // Manual time: every timer the session arms is ours to fire in order.
-    for (let seed = 1; seed <= 200; seed += 1) {
-      let state = seed;
-      const random = () => {
-        state = (Math.imul(state ^ (state >>> 15), 2246822507) + 0x9e3779b9) >>> 0;
-        return state / 4294967296;
-      };
-      let clock = 0;
-      let nextId = 0;
-      const timers = new Map<number, { at: number; fn: () => void }>();
-      const session = start({
-        now: () => clock,
-        target: null,
-        doc: null,
-        setTimer: (fn, ms) => {
-          nextId += 1;
-          timers.set(nextId, { at: clock + ms, fn });
-          return nextId;
-        },
-        clearTimer: (handle) => timers.delete(handle as number),
-      });
-      const sweeps: number[] = [];
-      vi.spyOn(session, 'sweepNow').mockImplementation(async () => {
-        sweeps.push(clock);
-        return 0;
-      });
-      const advance = (to: number) => {
-        for (;;) {
-          const due = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
-          if (!due || due[1].at > to) break;
-          timers.delete(due[0]);
-          clock = due[1].at;
-          due[1].fn();
-        }
-        clock = to;
-      };
-      const requests: { at: number; delay: number }[] = [];
-      for (let i = 0; i < 30; i += 1) {
-        advance(clock + Math.floor(random() * 5_000));
-        const delay = random() < 0.5 ? 2_000 : PRUNE_GRACE_MS + 1_000;
-        requests.push({ at: clock, delay });
-        session.requestSweep(delay);
-      }
-      advance(clock + PRUNE_GRACE_MS * 3);
-      for (const request of requests) {
-        const due = request.at + request.delay;
-        // A sweep runs once the request is due (a departed tab's draft is
-        // prunable only then): one that ran only before would leave it.
-        if (!sweeps.some((at) => at >= due))
-          throw new Error(
-            `seed ${seed}: no sweep for a request at ${request.at} (+${request.delay})`,
-          );
-      }
-      session.stop();
-    }
+  it('drops a write waiting for room once this page has given its id up to a twin', async () => {
+    const session = start();
+    await session.coordinated();
+    const me = session.me();
+    if (!me) throw new Error('not ready');
+    const key = recordKey('runestone', me.tab, SCRATCH);
+    let release: () => void = () => undefined;
+    const made = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(session, 'makeRoom').mockImplementation(async () => {
+      await made;
+      return 1;
+    });
+    const written = vi.fn();
+    session.writeWhenRoom(key, { payload: 'x', envelope: () => 'raw', written }, 1);
+    expect(session.unwrittenFor(key)).toBe('x');
+    // A late twin answered: this page took a new id, and the old one is the twin's.
+    session.identity.tab = 'tab-new';
+    release();
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(session.unwrittenFor(key)).toBeUndefined();
+    expect(written).not.toHaveBeenCalled();
   });
 
   it('asks again whether a twin holds its id when it wakes or becomes visible', () => {
@@ -185,8 +142,8 @@ describe('DraftSession (PLAN-43)', () => {
     ]);
   });
 
-  it('makes a closed tab’s draft offerable to another tab once registered and departed', async () => {
-    let clock = 5_000_000;
+  it('makes a departed tab’s draft offerable to another tab at once', async () => {
+    const clock = 5_000_000;
     const backend = memoryBackend();
     const closing = start({ backend, now: () => clock });
     const other = start({ backend, now: () => clock, target: null, doc: null });
@@ -205,8 +162,9 @@ describe('DraftSession (PLAN-43)', () => {
         ),
       ),
     );
+    // Offered at once: a tab that left may have been discarded, and comes
+    // back for the draft, so restoring takes a copy and nothing waits.
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
-    clock += OFFER_GRACE_MS;
     const ctx = await other.coordinated();
     if (!ctx) throw new Error('no coordination');
     const found = await findOffer(ctx, otherMe, 'runestone', SCRATCH, textDraftCodec, () => true);

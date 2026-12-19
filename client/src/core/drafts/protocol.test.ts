@@ -3,14 +3,15 @@ import { memoryBackend } from './coordinator';
 import { textDraftCodec, legacyTextParse, type TextDraft } from './documents';
 import {
   CLAIM_LEASE_MS,
-  OFFER_GRACE_MS,
-  PRUNE_GRACE_MS,
+  KEEP_CLOSED_MS,
+  RELOAD_WINDOW_MS,
   acceptLegacy,
   acceptOffer,
   dismissLegacy,
   dismissOffer,
   findLegacy,
   findOffer,
+  makeRoom,
   registerLifetime,
   releaseLifetime,
   sweep,
@@ -24,6 +25,8 @@ import { memoryStorage } from './storage';
 const A: Me = { tab: 'tab-a', instance: 'a1' };
 const B: Me = { tab: 'tab-b', instance: 'b1' };
 const C: Me = { tab: 'tab-c', instance: 'c1' };
+const D: Me = { tab: 'tab-d', instance: 'd1' };
+const runestone = { runestone: { codec: textDraftCodec as (raw: unknown) => unknown } };
 
 const draft = (text: string, title = 'T'): TextDraft => ({ title, text, baseline: null });
 const worth = (payload: TextDraft) => payload.text.trim() !== '';
@@ -79,53 +82,55 @@ describe('draft protocol (PLAN-43)', () => {
     });
   });
 
-  describe('known closed', () => {
+  describe('departed', () => {
     it('offers nothing from a tab that never left', async () => {
       put(A, 'live work');
-      clock += OFFER_GRACE_MS * 10;
+      clock += RELOAD_WINDOW_MS * 10;
       expect((await offerFor(B)).offer).toBeNull();
     });
 
-    it('offers the newest closed draft, not the first in key order', async () => {
+    it('offers the newest departed draft, not the first in key order', async () => {
       // tab-b sorts before tab-c; tab-c left later, with newer work.
       put(B, 'older');
       leave(B);
       clock += 1000;
       put(C, 'newer');
       leave(C);
-      clock += OFFER_GRACE_MS;
+      clock += RELOAD_WINDOW_MS;
       expect((await offerFor(A)).offer?.envelope.payload.text).toBe('newer');
     });
 
-    it('offers nothing older while the newest departure is still within the grace', async () => {
-      put(B, 'older');
-      leave(B);
-      clock += OFFER_GRACE_MS;
-      put(C, 'newer');
-      leave(C);
-      const early = await offerFor(A);
-      expect(early.offer).toBeNull();
-      expect(early.recheckAt).toBe(clock + OFFER_GRACE_MS);
-    });
-
-    it('waits out the grace after a departure, saying when to look again', async () => {
+    it('offers a departed tab’s draft at once, saying when to look again while it may be reloading', async () => {
       put(A, 'closing');
       leave(A);
-      clock += OFFER_GRACE_MS - 1;
       const early = await offerFor(B);
-      expect(early.offer).toBeNull();
-      expect(early.recheckAt).toBe(clock + 1);
-      clock += 1;
-      expect((await offerFor(B)).offer?.envelope.payload.text).toBe('closing');
+      expect(early.offer?.envelope.payload.text).toBe('closing');
+      expect(early.recheckAt).toBe(clock + RELOAD_WINDOW_MS);
+      clock += RELOAD_WINDOW_MS;
+      const later = await offerFor(B);
+      expect(later.offer?.envelope.payload.text).toBe('closing');
+      expect(later.recheckAt).toBeNull();
     });
 
-    it('never treats a reloaded tab as closed: its new lifetime is registered', async () => {
+    it('withdraws the offer when its tab comes back: it was only reloading', async () => {
+      put(A, 'reloading');
+      leave(A);
+      expect((await offerFor(B)).offer).not.toBeNull();
+      await registerLifetime(ctx, { tab: A.tab, instance: 'a2' });
+      expect((await offerFor(B)).offer).toBeNull();
+      const key = recordKey('runestone', A.tab, SCRATCH);
+      expect(await acceptOffer(ctx, B, key, textDraftCodec)).toEqual({ status: 'gone' });
+      expect(textOf(A)).toBe('reloading');
+      expect(read(B)).toBeNull();
+    });
+
+    it('never treats a reloaded tab as departed: its new lifetime is registered', async () => {
       put(A, 'reloading');
       leave(A);
       await registerLifetime(ctx, { tab: A.tab, instance: 'a2' });
       // Even if B still sees the old marker (a stale read), the registry disagrees.
       writeDeparture(local, A, clock);
-      clock += OFFER_GRACE_MS * 10;
+      clock += RELOAD_WINDOW_MS * 10;
       expect((await offerFor(B)).offer).toBeNull();
     });
 
@@ -133,15 +138,33 @@ describe('draft protocol (PLAN-43)', () => {
       const ghost: Me = { tab: 'tab-ghost', instance: 'g1' };
       put(ghost, 'unconfirmed');
       leave(ghost);
-      clock += OFFER_GRACE_MS * 10;
+      clock += RELOAD_WINDOW_MS * 10;
       expect((await offerFor(B)).offer).toBeNull();
+    });
+
+    it('offers nothing older once the newest was restored or dismissed, and touches neither', async () => {
+      await registerLifetime(ctx, D);
+      put(B, 'older');
+      leave(B);
+      clock += 1000;
+      put(C, 'newer');
+      leave(C);
+      const found = (await offerFor(A)).offer;
+      expect(found?.envelope.payload.text).toBe('newer');
+      await dismissOffer(ctx, found!.key, found!.srcInstance);
+      expect((await offerFor(A)).offer).toBeNull();
+      expect([textOf(B), textOf(C)]).toEqual(['older', 'newer']);
+      // Restored instead: the same.
+      backend.entries.delete(`dismissed:${found!.key}`);
+      expect(await acceptOffer(ctx, A, found!.key, textDraftCodec)).toMatchObject({ status: 'ok' });
+      expect((await offerFor(D)).offer).toBeNull();
+      expect([textOf(B), textOf(C)]).toEqual(['older', 'newer']);
     });
 
     it('offers only the same workspace, never this tab’s own, and only what is worth it', async () => {
       put(A, 'other doc', 'doc:9');
       put(A, '   ');
       leave(A);
-      clock += OFFER_GRACE_MS;
       expect((await offerFor(B)).offer).toBeNull();
       expect((await offerFor(B, 'doc:9')).offer?.envelope.payload.text).toBe('other doc');
       expect((await offerFor(A, 'doc:9')).offer).toBeNull();
@@ -152,14 +175,12 @@ describe('draft protocol (PLAN-43)', () => {
       put(B, 'from b');
       leave(B);
       leave(C);
-      clock += OFFER_GRACE_MS;
       expect((await offerFor(A)).offer?.key).toBe(recordKey('runestone', B.tab, SCRATCH));
     });
 
     it('ignores a corrupt record and leaves it in place', async () => {
       local.set(recordKey('runestone', B.tab, SCRATCH), '{"v":1,"broken":');
       leave(B);
-      clock += OFFER_GRACE_MS;
       expect((await offerFor(A)).offer).toBeNull();
       expect(read(B)).toBe('{"v":1,"broken":');
     });
@@ -169,17 +190,27 @@ describe('draft protocol (PLAN-43)', () => {
     beforeEach(() => {
       put(B, 'closed work');
       leave(B);
-      clock += OFFER_GRACE_MS;
     });
 
-    it('moves the draft once: written and verified here, removed there', async () => {
+    it('copies the draft once: verified here, kept there, offered to nobody else', async () => {
       const key = recordKey('runestone', B.tab, SCRATCH);
       const result = await acceptOffer(ctx, A, key, textDraftCodec);
       expect(result).toMatchObject({ status: 'ok', payload: { text: 'closed work' } });
       expect(textOf(A)).toBe('closed work');
-      expect(read(B)).toBeNull();
+      expect(textOf(B)).toBe('closed work');
       expect((await offerFor(C)).offer).toBeNull();
       expect(await acceptOffer(ctx, C, key, textDraftCodec)).toEqual({ status: 'gone' });
+    });
+
+    it('hands the draft back to its tab when it comes back, however late (a discarded tab)', async () => {
+      const key = recordKey('runestone', B.tab, SCRATCH);
+      await acceptOffer(ctx, A, key, textDraftCodec);
+      clock += KEEP_CLOSED_MS - 1;
+      expect(await sweep(ctx, C, runestone)).toBe(0);
+      await registerLifetime(ctx, { tab: B.tab, instance: 'b2' });
+      expect(textOf(B)).toBe('closed work');
+      expect(backend.entries.has(`gone:${key}`)).toBe(false);
+      expect(textOf(A)).toBe('closed work');
     });
 
     it('never overwrites a draft this tab already holds for the workspace', async () => {
@@ -276,7 +307,7 @@ describe('draft protocol (PLAN-43)', () => {
         const result = await acceptOffer(ctx, A, key(), textDraftCodec);
         expect(result).toMatchObject({ status: 'ok', payload: { text: 'closed work' } });
         expect(textOf(A)).toBe('closed work');
-        expect(read(B)).toBeNull();
+        expect(textOf(B)).toBe('closed work');
       });
 
       it('stands down when the buffer changed and the completing commit failed', async () => {
@@ -341,19 +372,37 @@ describe('draft protocol (PLAN-43)', () => {
         expect(textOf(A)).toBe('closed work');
       });
 
-      it('keeps its copy when the transfer was completed for it and the closed tab came back (Codex on #122)', async () => {
-        const runestone = { runestone: { codec: textDraftCodec as (raw: unknown) => unknown } };
+      it('stands down when its tab came back after the transfer was completed for it (Codex on #122)', async () => {
         let calls = 0;
         backend.delay = async () => {
           calls += 1;
           if (calls !== 2) return;
           backend.delay = () => Promise.resolve();
           // Stalled past the lease: another tab's sweep completes the transfer
-          // from this tab's copy and removes the source; then the closed tab
-          // comes back, and its new lifetime clears that record.
+          // from this tab's copy; then the departed tab comes back, and its
+          // new lifetime clears that record. Its draft is still with it.
           clock += CLAIM_LEASE_MS + 1;
           await sweep(ctx, C, runestone);
           await registerLifetime(ctx, { tab: B.tab, instance: 'b2' });
+        };
+        const result = await acceptOffer(ctx, A, key(), textDraftCodec);
+        expect(result).toEqual({ status: 'gone' });
+        expect(read(A)).toBeNull();
+        expect(textOf(B)).toBe('closed work');
+      });
+
+      it('keeps its copy when the source went while it stalled, with nothing to say where', async () => {
+        let calls = 0;
+        backend.delay = async () => {
+          calls += 1;
+          if (calls !== 2) return;
+          backend.delay = () => Promise.resolve();
+          // Completed for it by another tab's sweep, then the tab came back
+          // and cleared its draft: this tab's copy may be the only one.
+          clock += CLAIM_LEASE_MS + 1;
+          await sweep(ctx, C, runestone);
+          await registerLifetime(ctx, { tab: B.tab, instance: 'b2' });
+          local.remove(key());
         };
         const result = await acceptOffer(ctx, A, key(), textDraftCodec);
         expect(result).toMatchObject({ status: 'ok', payload: { text: 'closed work' } });
@@ -378,7 +427,7 @@ describe('draft protocol (PLAN-43)', () => {
         expect(textOf(C)).toBe('closed work');
       });
 
-      it('removes the source only after the commit, and not a returning tab’s newer work', async () => {
+      it('never removes the source, so a tab that comes back mid-restore keeps its newer work', async () => {
         const run = backend.run;
         let calls = 0;
         backend.run = async (work) => {
@@ -398,7 +447,6 @@ describe('draft protocol (PLAN-43)', () => {
 
     it('counts a transfer another tab completed for it during a stall as done, keeping the copy', async () => {
       const key = recordKey('runestone', B.tab, SCRATCH);
-      const runestone = { runestone: { codec: textDraftCodec as (raw: unknown) => unknown } };
       let calls = 0;
       backend.delay = async () => {
         calls += 1;
@@ -413,10 +461,11 @@ describe('draft protocol (PLAN-43)', () => {
       backend.delay = () => Promise.resolve();
       expect(result).toMatchObject({ status: 'ok', payload: { text: 'closed work' } });
       expect(textOf(A)).toBe('closed work');
-      expect(read(B)).toBeNull();
+      expect(textOf(B)).toBe('closed work');
+      expect((await offerFor(C)).offer).toBeNull();
     });
 
-    it('does not offer a dismissed draft again, in any tab, while its tab stays closed', async () => {
+    it('does not offer a dismissed draft again, in any tab, while its tab stays away', async () => {
       const found = (await offerFor(A)).offer;
       expect(found?.envelope.payload.text).toBe('closed work');
       await dismissOffer(ctx, found!.key, found!.srcInstance);
@@ -427,8 +476,8 @@ describe('draft protocol (PLAN-43)', () => {
       // The tab comes back and closes again: its draft counts afresh.
       const again: Me = { tab: B.tab, instance: 'b2' };
       await registerLifetime(ctx, again);
+      clock += 1;
       writeDeparture(local, again, clock);
-      clock += OFFER_GRACE_MS;
       expect((await offerFor(A)).offer?.envelope.payload.text).toBe('closed work');
     });
 
@@ -456,6 +505,48 @@ describe('draft protocol (PLAN-43)', () => {
       });
       local.set = realSet;
       expect(read(B)).not.toBeNull();
+      expect((await offerFor(C)).offer?.key).toBe(key);
+    });
+
+    it('makes room while holding its claim, so no room-making takes the draft (Codex on #141)', async () => {
+      const key = recordKey('runestone', B.tab, SCRATCH);
+      const dest = recordKey('runestone', A.tab, SCRATCH);
+      await registerLifetime(ctx, D);
+      put(D, 'older, can go');
+      writeDeparture(local, D, clock - 1000);
+      const realSet = local.set;
+      local.set = (k, v) => {
+        if (k === dest && read(D) !== null) throw new DOMException('full', 'QuotaExceededError');
+        realSet(k, v);
+      };
+      const claims: unknown[] = [];
+      const room = async (need: number) => {
+        claims.push(backend.entries.get(`gone:${key}`));
+        return makeRoom(ctx, A, runestone, need);
+      };
+      const result = await acceptOffer(ctx, A, key, textDraftCodec, () => true, room);
+      local.set = realSet;
+      expect(result).toMatchObject({ status: 'ok', payload: { text: 'closed work' } });
+      expect(claims).toEqual([expect.objectContaining({ phase: 'claimed' })]);
+      expect(read(D)).toBeNull();
+      expect([textOf(A), textOf(B)]).toEqual(['closed work', 'closed work']);
+    });
+
+    it('keeps the draft, and offers it again, when no room can be made', async () => {
+      const key = recordKey('runestone', B.tab, SCRATCH);
+      const dest = recordKey('runestone', A.tab, SCRATCH);
+      const realSet = local.set;
+      local.set = (k, v) => {
+        if (k === dest) throw new DOMException('full', 'QuotaExceededError');
+        realSet(k, v);
+      };
+      const room = (need: number) => makeRoom(ctx, A, runestone, need);
+      expect(await acceptOffer(ctx, A, key, textDraftCodec, () => true, room)).toEqual({
+        status: 'failed',
+        reason: 'browser storage is full',
+      });
+      local.set = realSet;
+      expect(textOf(B)).toBe('closed work');
       expect((await offerFor(C)).offer?.key).toBe(key);
     });
 
@@ -508,7 +599,9 @@ describe('draft protocol (PLAN-43)', () => {
       expect((await offerFor(C)).offer).toBeNull();
       clock += CLAIM_LEASE_MS + 1;
       await sweep(ctx, C, {});
-      expect(read(B)).toBeNull();
+      expect(backend.entries.get(`gone:${key}`)).toMatchObject({ phase: 'done' });
+      expect((await offerFor(C)).offer).toBeNull();
+      expect(textOf(B)).toBe('closed work');
       expect(textOf(A)).toBe('closed work');
     });
 
@@ -530,91 +623,229 @@ describe('draft protocol (PLAN-43)', () => {
     });
   });
 
-  describe('sweep: newest draft wins (owner, 2026-11-26)', () => {
-    const runestone = { runestone: { codec: textDraftCodec as (raw: unknown) => unknown } };
-
-    it('prunes a closed tab’s draft once this tab has one of its own, after the prune grace', async () => {
-      put(A, 'mine', 'doc:1');
-      put(B, 'closed', 'doc:1');
-      leave(B);
-      clock += PRUNE_GRACE_MS - 1;
-      expect(await sweep(ctx, A, runestone)).toBe(0);
-      clock += 1;
-      expect(await sweep(ctx, A, runestone)).toBe(1);
-      expect(read(B, 'doc:1')).toBeNull();
-      expect(textOf(A, 'doc:1')).toBe('mine');
-    });
-
-    it('decides per workspace: a scratch draft never costs a saved document’s edits', async () => {
-      put(A, 'my scratch');
+  describe('sweep: a departed tab keeps its drafts (owner, 2026-12-12)', () => {
+    it('keeps them for the keep period whatever else is there, then prunes them', async () => {
+      put(A, 'mine');
       put(B, 'closed scratch');
       put(B, 'closed doc edits', 'doc:1');
-      put(C, 'other doc edits', 'doc:2');
-      leave(B);
-      leave(C);
-      clock += PRUNE_GRACE_MS;
-      // Only B's scratch draft has a newer one (this tab's) in its workspace.
-      expect(await sweep(ctx, A, runestone)).toBe(1);
-      expect(read(B)).toBeNull();
-      expect(textOf(B, 'doc:1')).toBe('closed doc edits');
-      expect(textOf(C, 'doc:2')).toBe('other doc edits');
-    });
-
-    it('keeps the newest closed draft when this tab has none, pruning the older', async () => {
-      put(B, 'older');
       leave(B);
       clock += 1000;
       put(C, 'newer');
       leave(C);
-      clock += PRUNE_GRACE_MS;
-      expect(await sweep(ctx, A, runestone)).toBe(1);
-      expect(read(B)).toBeNull();
-      expect(textOf(C)).toBe('newer');
-      // Nothing more to prune, however often it runs.
-      clock += PRUNE_GRACE_MS;
+      clock += KEEP_CLOSED_MS - 1001;
       expect(await sweep(ctx, A, runestone)).toBe(0);
-      expect(textOf(C)).toBe('newer');
-    });
-
-    it('never prunes every draft when tabs sweep at once', async () => {
-      put(B, 'b');
-      leave(B);
-      put(C, 'c');
+      expect([textOf(B), textOf(B, 'doc:1'), textOf(C)]).toEqual([
+        'closed scratch',
+        'closed doc edits',
+        'newer',
+      ]);
       clock += 1;
-      leave(C);
-      clock += PRUNE_GRACE_MS;
-      const D: Me = { tab: 'tab-d', instance: 'd1' };
-      await registerLifetime(ctx, D);
-      await Promise.all([sweep(ctx, A, runestone), sweep(ctx, D, runestone)]);
-      expect([read(B), read(C)].filter((raw) => raw !== null)).toHaveLength(1);
-      expect(textOf(C)).toBe('c');
+      expect(await sweep(ctx, A, runestone)).toBe(2);
+      expect([read(B), read(B, 'doc:1'), textOf(C)]).toEqual([null, null, 'newer']);
+      clock += 1000;
+      expect(await sweep(ctx, A, runestone)).toBe(1);
+      expect(read(C)).toBeNull();
+      expect(textOf(A)).toBe('mine');
     });
 
-    it('leaves alone a draft this tab is offering, a reclaimed tab’s and a corrupt one', async () => {
-      put(A, 'mine');
+    it('never prunes a tab that did not leave or came back, a draft on offer, one mid-transfer or a corrupt one', async () => {
+      const open: Me = { tab: 'tab-open', instance: 'o1' };
+      await registerLifetime(ctx, D);
+      put(open, 'never left');
       put(B, 'offered');
       leave(B);
       put(C, 'reloaded');
       leave(C);
       await registerLifetime(ctx, { tab: C.tab, instance: 'c2' });
-      const D: Me = { tab: 'tab-d', instance: 'd1' };
-      await registerLifetime(ctx, D);
       local.set(recordKey('runestone', D.tab, SCRATCH), 'not json');
       writeDeparture(local, D, clock);
-      clock += PRUNE_GRACE_MS;
+      const E: Me = { tab: 'tab-e', instance: 'e1' };
+      await registerLifetime(ctx, E);
+      put(E, 'being restored');
+      leave(E);
+      clock += KEEP_CLOSED_MS;
+      backend.entries.set(`gone:${recordKey('runestone', E.tab, SCRATCH)}`, {
+        phase: 'claimed',
+        reason: 'transferred',
+        srcInstance: E.instance,
+        at: clock,
+        by: A.tab,
+        instance: A.instance,
+        dest: recordKey('runestone', A.tab, SCRATCH),
+        hash: 'x',
+      });
       const protect = new Set([recordKey('runestone', B.tab, SCRATCH)]);
       expect(await sweep(ctx, A, runestone, protect)).toBe(0);
-      expect(textOf(B)).toBe('offered');
-      expect(textOf(C)).toBe('reloaded');
-      expect(read(D)).toBe('not json');
+      expect([textOf(open), textOf(B), textOf(C), read(D), textOf(E)]).toEqual([
+        'never left',
+        'offered',
+        'reloaded',
+        'not json',
+        'being restored',
+      ]);
     });
 
     it('forgets departed tabs with nothing left, and their markers', async () => {
       leave(B);
-      clock += OFFER_GRACE_MS;
+      clock += RELOAD_WINDOW_MS;
       await sweep(ctx, A, runestone);
       expect(local.get(leftKey(B.tab))).toBeNull();
       expect(backend.entries.has(`tab:${B.tab}`)).toBe(false);
+    });
+  });
+
+  describe('nothing older once the newest is settled, whatever becomes of it (Codex on #141)', () => {
+    const E: Me = { tab: 'tab-e', instance: 'e1' };
+    const olderKey = () => recordKey('runestone', B.tab, SCRATCH);
+    /** B left with an older draft, C with a newer one; the newest is settled. */
+    const settleNewest = async (how: 'dismiss' | 'restore') => {
+      for (const me of [D, E]) await registerLifetime(ctx, me);
+      put(B, 'older');
+      leave(B);
+      clock += 1000;
+      put(C, 'newer');
+      leave(C);
+      const found = (await offerFor(A)).offer;
+      expect(found?.envelope.payload.text).toBe('newer');
+      if (how === 'dismiss') await dismissOffer(ctx, found!.key, found!.srcInstance);
+      else
+        expect(await acceptOffer(ctx, A, found!.key, textDraftCodec)).toMatchObject({
+          status: 'ok',
+        });
+    };
+
+    for (const how of ['dismiss', 'restore'] as const) {
+      it(`offers nothing older after the newest, settled by a ${how}, is pruned to make room`, async () => {
+        await settleNewest(how);
+        expect(await makeRoom(ctx, A, runestone, 1)).toBeGreaterThan(0);
+        expect([textOf(B), read(C)]).toEqual(['older', null]);
+        expect((await offerFor(D)).offer).toBeNull();
+      });
+    }
+
+    it('settles it too when another tab completes a stalled restore', async () => {
+      for (const me of [D, E]) await registerLifetime(ctx, me);
+      put(B, 'older');
+      leave(B);
+      clock += 1000;
+      put(C, 'newer');
+      leave(C);
+      let calls = 0;
+      backend.delay = async () => {
+        calls += 1;
+        // Stalled past the lease: another tab's sweep completes the transfer.
+        if (calls === 2) {
+          clock += CLAIM_LEASE_MS + 1;
+          await sweep(ctx, D, runestone);
+        }
+      };
+      const key = recordKey('runestone', C.tab, SCRATCH);
+      expect(await acceptOffer(ctx, A, key, textDraftCodec)).toMatchObject({ status: 'ok' });
+      backend.delay = () => Promise.resolve();
+      await makeRoom(ctx, A, runestone, 1);
+      expect(read(C)).toBeNull();
+      expect((await offerFor(D)).offer).toBeNull();
+    });
+
+    it('offers nothing older after the newest’s tab comes back, and its next departure afresh', async () => {
+      await settleNewest('dismiss');
+      const back: Me = { tab: C.tab, instance: 'c2' };
+      await registerLifetime(ctx, back);
+      expect((await offerFor(D)).offer).toBeNull();
+      clock += 1000;
+      writeDeparture(local, back, clock);
+      expect((await offerFor(D)).offer?.envelope.payload.text).toBe('newer');
+    });
+
+    it('offers a draft whose tab left after the newest was settled', async () => {
+      await settleNewest('dismiss');
+      clock += 1000;
+      put(E, 'left later');
+      leave(E);
+      expect((await offerFor(D)).offer?.envelope.payload.text).toBe('left later');
+    });
+
+    it('forgets the decision once nothing older is left', async () => {
+      await settleNewest('dismiss');
+      await makeRoom(ctx, A, runestone, 10 ** 9);
+      expect([read(B), read(C), local.get(olderKey())]).toEqual([null, null, null]);
+      await sweep(ctx, A, runestone);
+      expect([...backend.entries.keys()].filter((key) => key.startsWith('settled:'))).toEqual([]);
+    });
+  });
+
+  describe('makeRoom: browser storage is full', () => {
+    const size = (me: Me) => recordKey('runestone', me.tab, SCRATCH).length + read(me)!.length;
+
+    it('frees departed tabs’ drafts, restored ones first, then the oldest, as much as asked', async () => {
+      await registerLifetime(ctx, D);
+      put(B, 'oldest');
+      leave(B);
+      clock += 1000;
+      put(C, 'restored here');
+      leave(C);
+      clock += 1000;
+      put(D, 'newest');
+      leave(D);
+      await acceptOffer(ctx, A, recordKey('runestone', C.tab, SCRATCH), textDraftCodec);
+      const [sizeB, sizeC, sizeD] = [size(B), size(C), size(D)];
+      expect(await makeRoom(ctx, A, runestone, 1)).toBe(sizeC);
+      expect([textOf(B), read(C), textOf(D)]).toEqual(['oldest', null, 'newest']);
+      expect(await makeRoom(ctx, A, runestone, 1)).toBe(sizeB);
+      expect(read(B)).toBeNull();
+      expect(await makeRoom(ctx, A, runestone, 10 ** 9)).toBe(sizeD);
+      expect(await makeRoom(ctx, A, runestone, 10 ** 9)).toBe(0);
+      expect(textOf(A)).toBe('restored here');
+    });
+
+    it('frees drafts no tab can be offered before the newest per editor and workspace (Codex on #141)', async () => {
+      await registerLifetime(ctx, D);
+      put(B, 'oldest, but the newest for doc:1', 'doc:1');
+      leave(B);
+      clock += 1000;
+      put(C, 'older than the newest for scratch');
+      leave(C);
+      clock += 1000;
+      put(D, 'the newest for scratch');
+      leave(D);
+      expect(await makeRoom(ctx, A, runestone, 1)).toBeGreaterThan(0);
+      expect([textOf(B, 'doc:1'), read(C), textOf(D)]).toEqual([
+        'oldest, but the newest for doc:1',
+        null,
+        'the newest for scratch',
+      ]);
+      // Then the oldest of the rest.
+      await makeRoom(ctx, A, runestone, 1);
+      expect(read(B, 'doc:1')).toBeNull();
+      expect(textOf(D)).toBe('the newest for scratch');
+    });
+
+    it('never frees this tab’s own, an open tab’s, one on offer or one mid-transfer', async () => {
+      const open: Me = { tab: 'tab-open', instance: 'o1' };
+      put(A, 'mine');
+      put(open, 'never left');
+      put(B, 'offered');
+      leave(B);
+      put(C, 'being restored');
+      leave(C);
+      backend.entries.set(`gone:${recordKey('runestone', C.tab, SCRATCH)}`, {
+        phase: 'claimed',
+        reason: 'transferred',
+        srcInstance: C.instance,
+        at: clock,
+        by: D.tab,
+        instance: D.instance,
+        dest: recordKey('runestone', D.tab, SCRATCH),
+        hash: 'x',
+      });
+      const protect = new Set([recordKey('runestone', B.tab, SCRATCH)]);
+      expect(await makeRoom(ctx, A, runestone, 10 ** 9, protect)).toBe(0);
+      expect([textOf(A), textOf(open), textOf(B), textOf(C)]).toEqual([
+        'mine',
+        'never left',
+        'offered',
+        'being restored',
+      ]);
     });
   });
 

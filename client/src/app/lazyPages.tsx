@@ -147,6 +147,11 @@ export function createLazyPages() {
       () => import('../features/saga/SagaPage'),
       (m) => m.SagaPage,
     ),
+    // PLAN-47: works with no hub; its data rides in the panes' own chunks.
+    BoilerplatePage: page(
+      () => import('../features/boilerplate/BoilerplatePage'),
+      (m) => m.BoilerplatePage,
+    ),
     // Nótt idle screensaver — desktop-only, so the whole chunk is loaded lazily
     // and only ever imported on a real computer that has actually gone idle.
     Screensaver: page(

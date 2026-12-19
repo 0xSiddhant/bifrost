@@ -40,6 +40,18 @@ describe('the public pages', () => {
     }
   });
 
+  // PLAN-45: the four editors can fetch a file from GitHub when asked, so a
+  // page that has From URL may promise only that the document stays put.
+  it('promise no more than is true of the editors that can fetch from GitHub', () => {
+    for (const path of ['/runestone', '/edda', '/groot', '/atlas']) {
+      const description = seoPageFor(path)?.description ?? '';
+      expect(description, path).not.toMatch(/nothing leaves|never contacts|offline only/i);
+    }
+    expect(seoPageFor('/runestone')?.description).toContain(
+      'your document never leaves your browser',
+    );
+  });
+
   it('are found with or without a trailing slash, and nothing else is', () => {
     expect(seoPageFor('/runestone/')?.path).toBe('/runestone');
     expect(seoPageFor('/')?.path).toBe('/');

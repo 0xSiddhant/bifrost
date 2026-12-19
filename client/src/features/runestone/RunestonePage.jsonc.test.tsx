@@ -4,7 +4,7 @@
  * changes how the buffer is read and never the buffer, and the format carried
  * through drafts, hand-offs, saves, imports and exports.
  *
- * The buffer is read back through Export (saveText is mocked), which hands over
+ * The buffer is read back through Download (saveText is mocked), which hands over
  * exactly what the editor holds — no reading CodeMirror's DOM.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +31,11 @@ const wire = vi.hoisted(() => ({
 vi.mock('../../core/runestone', () => wire);
 
 const files = vi.hoisted(() => ({ saveText: vi.fn(), saveBlob: vi.fn() }));
-vi.mock('../../core/saveBlob', () => files);
+// Only the saving is stood in for: the file name is the real helper's.
+vi.mock('../../core/saveBlob', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../core/saveBlob')>()),
+  ...files,
+}));
 
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn(() => Promise.resolve(true)) }));
 vi.mock('../../core/copy', () => clipboard);
@@ -106,7 +110,7 @@ describe('RunestonePage — JSON and JSONC', () => {
   /** What the editor holds, and the name and type it exports under. */
   const exported = async (): Promise<{ text: string; name: string; mime: string }> => {
     files.saveText.mockClear();
-    await click(button('Export'));
+    await click(button('Download'));
     const [text, name, mime] = files.saveText.mock.calls[0] as [string, string, string];
     return { text, name, mime };
   };
@@ -121,7 +125,7 @@ describe('RunestonePage — JSON and JSONC', () => {
     await act(async () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    // file.text() resolves on a later task; Export waits for the debounce.
+    // file.text() resolves on a later task; the checks wait for the debounce.
     await settle();
   };
 
@@ -330,6 +334,42 @@ describe('RunestonePage — JSON and JSONC', () => {
       name: 'plain.json',
       mime: 'application/json',
     });
+  });
+
+  // PLAN-45: one rule for every entry path (picker, drop, From URL). A .json
+  // file that parses only as JSONC (tsconfig.json, .vscode/settings.json)
+  // opens as JSONC and says so, instead of opening as broken JSON.
+  it('opens a commented .json as JSONC and says why, from the picker and from a drop', async () => {
+    const notices = () =>
+      [...document.querySelectorAll('.toast[role="status"]')]
+        .map((el) => el.textContent)
+        .join(' | ');
+    await render();
+    await importFile('tsconfig.json', COMMENTED);
+    expect(radio('jsonc').checked).toBe(true);
+    expect(notices()).toContain(
+      'Imported tsconfig.json. Opened as JSONC: it has comments or trailing commas.',
+    );
+    expect(await exported()).toEqual({
+      text: COMMENTED,
+      name: 'tsconfig.jsonc',
+      mime: 'application/jsonc',
+    });
+
+    await importFile('plain.json', '{"a": 1}');
+    expect(radio('json').checked).toBe(true);
+
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    const file = new File([COMMENTED], 'settings.json', { type: 'application/json' });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
+    const zone = container.querySelector('.rune-body');
+    if (!zone) throw new Error('no drop zone');
+    await act(async () => {
+      zone.dispatchEvent(drop);
+    });
+    await settle();
+    expect(radio('jsonc').checked).toBe(true);
+    expect(notices()).toContain('Imported settings.json. Opened as JSONC');
   });
 
   it('keeps Unescape off in JSONC, with the reason, and offers Copy as strict JSON', async () => {

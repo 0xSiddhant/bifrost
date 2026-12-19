@@ -42,6 +42,35 @@ describe('scanJs', () => {
     }
     expect(cursor).toBe(code.length);
   });
+
+  it('finishes on a slash that never closes as a regex', () => {
+    // Mid-typing input: the `/` is left as code instead of stalling the scan.
+    expect(scanJs('/')).toEqual([{ type: 'code', start: 0, end: 1 }]);
+    for (const typing of ['const p = /ab', 'x = /a\nb/']) {
+      const segments = scanJs(typing);
+      expect(segments.every((s) => s.type === 'code')).toBe(true);
+      expect(segments.at(-1)?.end).toBe(typing.length);
+    }
+    expect(stripComments('a = /\n// note')).toBe('a = /\n');
+  });
+
+  it('finishes, and covers the input, on every short mix of delimiters', () => {
+    // Loki names its download on every keystroke, so no half-typed input may
+    // stall the scan. Every string of up to three of these characters:
+    const alphabet = ['/', '*', '"', "'", '`', '$', '{', '}', '[', ']', '\\', '\n', '=', 'a'];
+    let inputs = [''];
+    for (let length = 1; length <= 3; length += 1) {
+      inputs = inputs.flatMap((head) => alphabet.map((ch) => head + ch));
+      for (const input of inputs) {
+        let cursor = 0;
+        for (const segment of scanJs(input)) {
+          expect(segment.start, JSON.stringify(input)).toBe(cursor);
+          cursor = segment.end;
+        }
+        expect(cursor, JSON.stringify(input)).toBe(input.length);
+      }
+    }
+  });
 });
 
 describe('stripComments', () => {

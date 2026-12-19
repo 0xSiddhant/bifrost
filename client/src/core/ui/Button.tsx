@@ -1,6 +1,7 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+/** `ComponentProps<'button'>` carries `ref`, which React 19 passes through as a prop. */
+interface ButtonProps extends ComponentProps<'button'> {
   variant?: 'primary' | 'ghost' | 'danger';
   size?: 'md' | 'sm' | 'icon';
   children: ReactNode;

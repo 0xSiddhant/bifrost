@@ -21,7 +21,18 @@ describe('the feature manifest', () => {
       FEATURES.filter((feature) => !feature.needsHub).map((feature) => feature.id),
     );
     expect(STANDALONE_FEATURES.map((feature) => feature.id).sort()).toEqual(
-      ['atlas', 'edda', 'groot', 'guide', 'loki', 'runestone', 'saga', 'toolbox', 'variant'].sort(),
+      [
+        'atlas',
+        'boilerplate',
+        'edda',
+        'groot',
+        'guide',
+        'loki',
+        'runestone',
+        'saga',
+        'toolbox',
+        'variant',
+      ].sort(),
     );
   });
 

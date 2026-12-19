@@ -30,8 +30,12 @@ import { putRunestoneSeed } from '../../core/runestoneSeed';
 import { putVariantTextSeed } from '../../core/variantSeed';
 import { ApiError, HubUnavailableError, isHubClosed } from '../../core/api';
 import { usePanelFont } from '../../core/panelFont';
-import { saveText } from '../../core/saveBlob';
+import { fileNameFor, saveText } from '../../core/saveBlob';
 import { Button } from '../../core/ui/Button';
+import { ImportFromUrl } from '../../core/ui/ImportFromUrl';
+import { useImportFromUrl } from '../../core/ui/useImportFromUrl';
+import { EDITOR_FILES, editorAccepts } from '../../core/github/editors';
+import { importRulesFor } from '../../core/github/import';
 import { Card } from '../../core/ui/Card';
 import { PanelFontControl, UndoRedoControl } from '../../core/ui/PanelControls';
 import { JsonEditor, type JsonEditorHandle } from '../../core/ui/JsonEditor';
@@ -68,13 +72,6 @@ function lineColAt(text: string, offset: number): { line: number; col: number } 
     }
   }
   return { line, col: offset - lineStart + 1 };
-}
-
-/** Title → export filename: strip path separators and other unsafe characters. */
-function exportFilename(title: string): string {
-  // eslint-disable-next-line no-control-regex
-  const safe = title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '').trim();
-  return `${safe || 'groot'}.yaml`;
 }
 
 /** "deploy-values-abc123" → "Deploy Values" (drops an id-shaped tail). */
@@ -119,6 +116,8 @@ export function GrootPage() {
   const [cursor, setCursor] = useState(0);
   const editorRef = useRef<JsonEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // From URL (PLAN-45); `?from=` only on the unsaved editor.
+  const fromUrl = useImportFromUrl(!slug);
 
   const isScratch = phase === 'new' && docId === null;
   const blank = text.trim() === '';
@@ -273,10 +272,10 @@ export function GrootPage() {
     } catch (error) {
       if (isHubClosed(error)) {
         // The sheet already explains; on the standalone site its "Download
-        // instead" is this editor's own export, the local answer to "save".
+        // instead" is this editor's own Download, the local answer to "save".
         showBridgeClosed({
           reason: error instanceof HubUnavailableError ? 'standalone' : 'unreachable',
-          download: exportDocument,
+          download: downloadDocument,
         });
         return;
       }
@@ -405,18 +404,23 @@ export function GrootPage() {
     if (file) await importText(file.name, await file.text(), file.size);
   };
 
+  // From URL hands over a File built from GitHub's bytes: the picker's path.
+  const importFile = async (file: File) => importText(file.name, await file.text(), file.size);
+  const importRules = importRulesFor('groot', config.maxDocKb * 1024);
+
   const onDrop = async (event: DragEvent) => {
     event.preventDefault();
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    if (!/\.(ya?ml)$/i.test(file.name)) {
+    if (!editorAccepts('groot', file.name)) {
       fail('Only .yaml or .yml files can be dropped here.');
       return;
     }
     await importText(file.name, await file.text(), file.size);
   };
 
-  const exportDocument = () => saveText(text, exportFilename(title), 'application/yaml');
+  const fileName = fileNameFor(title, 'groot', '.yaml');
+  const downloadDocument = () => saveText(text, fileName, 'application/yaml');
 
   // Another tab's draft, or the pre-update one, taken into this tab (once).
   const restoreDraft = async () => {
@@ -524,6 +528,14 @@ export function GrootPage() {
           </Button>
           <Button onClick={() => void save()} disabled={!canSave}>
             {saving ? 'Growing…' : docId === null ? 'Save to Pensieve' : dirty ? 'Save' : 'Saved'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={downloadDocument}
+            disabled={blank}
+            title={`Download ${fileName}`}
+          >
+            Download
           </Button>
           <Button variant="ghost" onClick={() => hubNavigate(navigate, '/pensieve?type=groot')}>
             Pensieve
@@ -661,8 +673,14 @@ export function GrootPage() {
               <Button size="sm" variant="ghost" onClick={() => fileInputRef.current?.click()}>
                 Import
               </Button>
-              <Button size="sm" variant="ghost" disabled={empty} onClick={exportDocument}>
-                Export
+              <Button
+                ref={fromUrl.buttonRef}
+                size="sm"
+                variant="ghost"
+                title="Import a file from a GitHub link"
+                onClick={fromUrl.show}
+              >
+                From URL
               </Button>
               <Button
                 size="sm"
@@ -855,6 +873,15 @@ export function GrootPage() {
         accept=".yaml,.yml,application/yaml,text/yaml"
         hidden
         onChange={(event) => void onPickFile(event)}
+      />
+      <ImportFromUrl
+        open={fromUrl.open}
+        onClose={fromUrl.close}
+        rules={importRules}
+        onImport={importFile}
+        initialUrl={fromUrl.initialUrl}
+        returnFocusRef={fromUrl.buttonRef}
+        linkPath={EDITOR_FILES.groot.path}
       />
     </>
   );

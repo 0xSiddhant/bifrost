@@ -197,6 +197,13 @@ const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
  * self-hosted, so the app has no business contacting another host: such a
  * request is a bug or a leak. `data:`, `blob:` and `about:` never touch a
  * network at all.
+ *
+ * The one deliberate exception is From URL in the four editors (PLAN-45),
+ * which asks `api.github.com` (and a Gist's `gist.githubusercontent.com`
+ * address) for a file when the visitor presses Load. It is still external
+ * here: a spec that exercises it stubs GitHub with `page.route`
+ * (`support/github-stub.ts`), which Playwright runs before this context-level
+ * guard, so an unstubbed call to GitHub still fails the test.
  */
 export function isExternal(url: string): boolean {
   let parsed: URL;

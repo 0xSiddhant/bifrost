@@ -24,6 +24,12 @@ export {
   type JsonFormat,
 } from './jsonc';
 export {
+  JSONC_PROMOTED_NOTICE,
+  declaredFormat,
+  resolveImportFormat,
+  type ImportFormat,
+} from './importFormat';
+export {
   JSONL_MESSAGES,
   decodeJsonlFile,
   formatJsonl,

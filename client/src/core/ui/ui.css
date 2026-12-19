@@ -1005,6 +1005,33 @@ a.portal:hover .portal__go {
   color: var(--text-muted);
 }
 
+/* Select (core/ui/Field.tsx): the browser's arrow is hidden, because it ignores
+   the padding and sits against the border, and a chevron is drawn over the
+   right edge instead. Click-through, so it opens the menu as the field does. */
+.field__select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field__select .field__input {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: calc(var(--space-3) + 1.5rem);
+  cursor: pointer;
+}
+
+.field__select .field__input:disabled {
+  cursor: not-allowed;
+}
+
+.field__select-chevron {
+  position: absolute;
+  right: var(--space-3);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
 /* ── misc shared ────────────────────────────────────────────── */
 .badge {
   display: inline-flex;

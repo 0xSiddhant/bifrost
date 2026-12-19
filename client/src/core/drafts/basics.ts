@@ -6,10 +6,22 @@
 
 export type DraftFeature = 'runestone' | 'edda' | 'groot' | 'atlas' | 'variant';
 
-/** A departed tab's draft can be offered to another tab after this long. */
-export const OFFER_GRACE_MS = 10_000;
-/** …and pruned (when a newer draft for the same editor exists) after this long. */
-export const PRUNE_GRACE_MS = 10 * 60_000;
+/**
+ * A departure younger than this may be a reload still starting up (one
+ * re-registers in about 300 ms). Its draft is offered at once all the same,
+ * and looked at again once the departure is this old, so the offer goes if
+ * the tab came back.
+ */
+export const RELOAD_WINDOW_MS = 3_000;
+/**
+ * A departed tab's drafts are kept this long, in case it comes back: Chrome
+ * discarding a background tab, and a restored session, both leave a departure
+ * behind and later return under the same tab id. Only full browser storage
+ * removes one sooner.
+ */
+export const KEEP_CLOSED_MS = 30 * 24 * 60 * 60_000;
+/** What was decided about a draft that is gone, kept this long for a claimant that stalled. */
+export const TOMBSTONE_KEEP_MS = 10 * 60_000;
 
 export const RECORD_PREFIX = 'bifrost.drafts.v1.r.';
 export const LEFT_PREFIX = 'bifrost.drafts.v1.left.';

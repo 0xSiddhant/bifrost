@@ -45,7 +45,7 @@ Two Node/Fastify processes, one address (PLAN-36). The **web host** (`web/`) lis
 
 **Capability-only** modules register no routes; they exist so `MANIFEST` and `/api/v1/capabilities` name them. **Policy-only** modules serve and persist Heimdall-tunable settings for a feature that runs in the client.
 
-Client-only features with no module: the **Pensieve** (one library: a `Promise.allSettled` fan-out over each document kind's list API, merged in the browser, `client/src/core/library/`), the **Guide panel** (`core/guide/`), Mermaid and PDF export in Edda, and the per-tab **drafts** (below).
+Client-only features with no module: **Boilerplate** (`/boilerplate`, a bundled snapshot of GitHub's `.gitignore` templates and licences, below), the **Pensieve** (one library: a `Promise.allSettled` fan-out over each document kind's list API, merged in the browser, `client/src/core/library/`), the **Guide panel** (`core/guide/`), Mermaid and PDF export in Edda, and the per-tab **drafts** (below).
 
 ## Core services (shared kernel, no feature imports)
 
@@ -65,6 +65,24 @@ One client source, two builds by Vite mode:
 - **Themes are client code** (`client/src/assets/themes/*.json`), validated by a test against the schema and the contrast floor. The household default reaches devices through `GET /api/v1/heimdall/access`.
 - **Editor size caps are build constants**; the server warns at boot when its `.env` disagrees.
 - **Standalone SEO:** `client/seoBuild.ts` writes a real HTML file per public page.
+
+## GitHub from the browser (PLAN-45, PLAN-46)
+
+Two features call `api.github.com` from the visitor's browser, directly and anonymously, only on a click: the hub takes no part, so both work the same on the standalone site, and they are the only deliberate requests to another host (the e2e guard still fails an unstubbed one; specs stub it with `e2e/support/github-stub.ts`). Both spend the same 60-an-hour budget and show what is left.
+
+- **From URL** (PLAN-45): Runestone, Edda, Groot and Atlas open a public GitHub file, a Gist or (Edda) a README (`core/ui/ImportFromUrl.tsx`). The dialog hands the editor a `File`, which goes through the picker's own import (cap, title, notice); in Runestone that is `core/json`'s `resolveImportFormat`, the one rule for picker, drop and URL. `?from=<link>` on an unsaved editor fills the dialog in and requests nothing.
+- **Edda's GitHub preview** (PLAN-46): a Bifrost | GitHub switch on the preview pane. **Render with GitHub** posts the live text to `POST /markdown` in comment style (`mode: "gfm"`, the only mode that renders task lists and callouts; it breaks lines a `.md` file joins, and the surface says so), refused unsent over 400 KB of request body. The render lives in `features/edda/useGithubRender.ts`, owned by the page (it survives a phone's pane toggle, goes with the page or another document), never in a draft, a save or a log. The surface (`GithubPreview.tsx`) is lazy and brings GitHub's vendored stylesheet with it, its palette keyed to the theme's mode (`core/theme/useThemeMode.ts`); Bifrost's live render pauses while it shows.
+- **GitHub's HTML gets a stricter sanitizer** than the visitor's own (`core/markdown/githubHtml.ts`): no SVG, `<style>`, math, forms, frames or embeds; URLs only `http(s):`, `mailto:` or a fragment (relative ones would hit Bifrost's origin); checkboxes disabled; GitHub's Mermaid blocks become Edda's placeholders.
+- **`core/github/`:** `request.ts` is the only `fetch` to GitHub (no credentials, no referrer, a 15 s timeout, the body read under a cap, typed `GithubError`s whose messages are the visitor's words); `url.ts` parses links with exact hosts and no path tricks; `import.ts` turns a link into a `File` (a slashed ref is guessed shortest first, at most three requests); `editors.ts` is what each editor opens. A failure is logged by kind and status, never with the link, the text or GitHub's HTML.
+- **GitHub's callouts in Bifrost's renderer** (PLAN-46): `core/markdown/alerts.ts` marks top-level `> [!NOTE]`… blockquotes after lexing and draws them in GitHub's own markup on every Markdown surface (styles in `alerts.css`, imported by `render.ts`; the export inlines its own). The rule is GitHub's, held to recorded API output (`core/markdown/__fixtures__/github/`, the only recorded GitHub responses in the repository).
+
+## Boilerplate's bundled snapshot (PLAN-47)
+
+Boilerplate (`/boilerplate`, its own page from a Diagon Alley card, `features/boilerplate/`) makes a `.gitignore` or a `LICENSE` and **contacts nothing**: its data is a snapshot in `client/src/features/boilerplate/data/` (`gitignore.json`, `licenses.json`, shape in `types.ts`), written by `./bifrost boilerplate` (`scripts/gen-boilerplate.ts` over the tested pure parts in `scripts/boilerplate/`) from a shallow clone of `github/gitignore` and of `github/choosealicense.com`, the catalogue GitHub's licence picker and API are built from (`docs/boilerplate.md`).
+
+- Each pane is its own lazy chunk carrying its data (`?raw`, parsed on first show), behind `ChunkBoundary` with a retry; the page holds the picks and fields, the URL the file and licence (`?file=license&license=…`). Offline mode's `toolbox` warms the page and both panes with `ToolBody`.
+- Every `/` in the data is written `\/`, so `check-standalone` stays strict over templates that hold `/api/`; the generator refuses a file with any guard needle, and validates everything before writing.
+- One record per line, with `source` (repo, commit, terms) and `generatedAt`, shown in the tool; no test checks the age.
 
 ## Page load (PLAN-40, PLAN-41)
 

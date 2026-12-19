@@ -37,18 +37,30 @@ destroy the conventional-commit history the workflow reads).
    for a look on a real iPhone or iPad. Confirm the repo secret **`RELEASE_TOKEN`** exists
    (fine-grained PAT, Contents + Workflows: write) — without it the workflow
    can't push. Abort on any mismatch.
-2. **Context sync** (branch `chore/context-sync-<date>` → PR → develop): run the
+2. **Boilerplate snapshot** (owner, 2026-12-18: a release step, not a
+   scheduled job): run `./bifrost boilerplate` on `develop`. It ends with
+   `nothing new upstream` and changes no file when GitHub's `.gitignore`
+   templates, licences and rule wording are unchanged since the last refresh,
+   even if either repository has new commits that touch none of them: go on. When it
+   rewrites a file, branch `chore/boilerplate-refresh-<date>`, read the diff
+   (one template or licence per line; a new placeholder is in its report), run
+   `./bifrost test unit client` (the data test), commit
+   `chore(client): refresh the boilerplate snapshot`, PR into develop, and STOP
+   for owner merge. A refusal (a failed clone, changed terms, a guard needle)
+   leaves the files as they were: report it to the owner, and release on the
+   committed snapshot unless they say otherwise.
+3. **Context sync** (branch `chore/context-sync-<date>` → PR → develop): run the
    `context-sync` skill so the docs match the code being shipped. STOP for owner
    merge.
-3. **Release PR**: open `develop → main`, title `release: <summary>`, body =
+4. **Release PR**: open `develop → main`, title `release: <summary>`, body =
    shipped summary. CI green. **STOP for the owner to merge with a merge commit.**
    Do NOT bump the version or edit the changelog here — the workflow owns that.
-4. **Confirm the automation** (after the merge): the `Release` workflow run
+5. **Confirm the automation** (after the merge): the `Release` workflow run
    succeeds; a new `vX.Y.Z` tag and GitHub Release exist with both assets
    attached (`bifrost-vX.Y.Z.tar.gz` and `bifrost-cli-X.Y.Z.tgz`); the **`Publish image`** run that publishing the Release starts succeeds and the package has `X.Y.Z`; `CHANGELOG.md` updated; `develop` fast-forwarded to `main` (carries
    the `chore(release):` commit). Report the tag URL, release URL, and
    develop==main confirmation.
-5. **Record it**: a one-line docs PR into `develop` sets the *Latest release*
+6. **Record it**: a one-line docs PR into `develop` sets the *Latest release*
    line in `.agents/memory/progress.md` to the new tag and date, and adds it to
    the journey if the release marks a step worth remembering.
 

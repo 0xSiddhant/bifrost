@@ -332,6 +332,25 @@
   min-width: 12rem;
 }
 
+/* A toolbar of buttons and badges, with no labelled field to sit level with,
+   centres them all instead. */
+.toolbar--center {
+  align-items: center;
+}
+
+/* A badge beside labelled fields. The toolbar lines items up at the bottom,
+   which put a short badge below the middle of the boxes; this wrapper is as
+   tall as a field's box (one line of --text-md, --space-2 above and below, a
+   1px border: core/ui/ui.css .field__input), so the badge centres on it. */
+.toolbar__status {
+  display: flex;
+  align-items: center;
+  font-size: var(--text-md);
+  /* base.css's body line-height, for a browser without the lh unit. */
+  height: calc(var(--text-md) * 1.55 + 2 * var(--space-2) + 2px);
+  height: calc(1lh + 2 * var(--space-2) + 2px);
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -547,6 +566,7 @@
 /* Bridge-gradient frame around the code — the QR is a portal, treat it like one. */
 .qr-frame {
   display: inline-flex;
+  position: relative;
   padding: 4px;
   border-radius: var(--radius-lg);
   background: var(--bridge);
@@ -558,6 +578,12 @@
   display: block;
   max-width: 100%;
   border-radius: calc(var(--radius-lg) - 3px);
+  animation: qr-redraw 180ms ease-out;
+}
+
+@keyframes qr-redraw {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
 }
 
 .qr-box {
@@ -566,9 +592,23 @@
   aspect-ratio: 1;
   max-width: 14rem;
   margin: 0 auto;
+  padding: var(--space-3);
   background: var(--surface-2);
   border-radius: var(--radius-md);
+  text-align: center;
   color: var(--text-muted);
+}
+
+.qr-failure-box {
+  position: absolute;
+  inset: 4px;
+  max-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-canvas {
+    animation: none;
+  }
 }
 
 /* Server-identity mark in the footer — decorative only. */
@@ -840,11 +880,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex: none;
-  /* New + Save + Pensieve is wider than a 375px head: wrap rather than push the
-     row off the edge. */
+  /* New + Save + Download + Pensieve is wider than a phone's head: the row may
+     shrink to the head's width, so its buttons wrap rather than run off the
+     edge (`flex: none` held it as wide as every button in one line). */
+  flex: 0 1 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .rune-404 {

@@ -5,6 +5,8 @@ export {
   hasMermaid,
   MERMAID_PLACEHOLDER_CLASS,
 } from './render';
+export { prepareGithubHtml, isSafeGithubUrl } from './githubHtml';
+export { ALERT_TYPES, type AlertType } from './alerts';
 export { outline, type OutlineItem } from './outline';
 export { stats, type DocStats } from './stats';
 export { runCommand, type MarkdownCommand, type DocSelection } from './commands';

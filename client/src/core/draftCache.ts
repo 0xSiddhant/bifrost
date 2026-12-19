@@ -7,6 +7,7 @@ import {
   dismissOffer,
   findLegacy,
   findOffer,
+  type AcceptResult,
   type LegacyParse,
 } from './drafts/protocol';
 import {
@@ -19,7 +20,7 @@ import {
   type DraftFeature,
 } from './drafts/records';
 import { draftSession } from './drafts/session';
-import { storageErrorReason } from './drafts/storage';
+import { isStorageFull, roomNeeded, storageErrorReason } from './drafts/storage';
 
 /**
  * Keeps an Ollivanders editor's unsaved work in this browser, per tab
@@ -36,10 +37,13 @@ import { storageErrorReason } from './drafts/storage';
  *   flush what is on screen at once, and a flush only ever writes, never
  *   removes: under StrictMode it runs before the page's restore has landed.
  * - **This tab's own record comes back silently** (a reload, a Back, a return
- *   from another tool): the page calls `hydrate(workspace)` before any write
- *   for that workspace can happen, and applies what it returns.
- * - **Another tab's record is only ever offered** (`useDraftOffer`), and only
- *   once that tab is known closed.
+ *   from another tool, a tab the browser discarded and reloads): the page
+ *   calls `hydrate(workspace)` before any write for that workspace can
+ *   happen, and applies what it returns.
+ * - **Another tab's record is only ever offered** (`useDraftOffer`), once that
+ *   tab has left, and restoring it takes a copy: the tab may come back.
+ * - **Full browser storage** makes room by removing departed tabs' oldest
+ *   drafts, then writes what is on screen again.
  *
  * Nothing is read or written until the tab's identity is settled
  * (`useDraftsReady`): a duplicated tab starts with a copy of its original's.
@@ -65,20 +69,37 @@ export function readOwnDraft<P>(
   workspace: string,
   codec: DraftCodec<P>,
 ): DraftEnvelope<P> | null {
-  const session = draftSession();
-  const me = session.me();
+  const me = draftSession().me();
   if (!me) return null;
   try {
-    return parseEnvelope(session.local.get(recordKey(feature, me.tab, workspace)), codec, {
-      feature,
-      tab: me.tab,
-      workspace,
-    });
+    return ownRecord(feature, me.tab, workspace, codec);
   } catch {
     // Deliberately silent: the same storage failure is reported by the hook's
     // `hydrate` and by every write it then attempts.
     return null;
   }
+}
+
+/**
+ * This tab's record for a workspace: a write still waiting for room if there
+ * is one (the newest work there, which an editor that left did not get to
+ * store), else what is stored. Throws when storage cannot be read.
+ */
+function ownRecord<P>(
+  feature: DraftFeature,
+  tab: string,
+  workspace: string,
+  codec: DraftCodec<P>,
+): DraftEnvelope<P> | null {
+  const session = draftSession();
+  const parts = { feature, tab, workspace };
+  const key = recordKey(feature, tab, workspace);
+  const waiting = session.unwrittenFor(key);
+  if (waiting !== undefined) {
+    const payload = codec(waiting);
+    if (payload !== null) return makeEnvelope(parts, payload, session.now());
+  }
+  return parseEnvelope(session.local.get(key), codec, parts);
 }
 
 interface Options<P> {
@@ -155,34 +176,54 @@ export function useWorkspaceDraft<P>({
     [feature],
   );
 
+  // A write that waited for room landed: no longer failing.
+  const written = useCallback(() => {
+    if (writeErrorRef.current === null) return;
+    writeErrorRef.current = null;
+    setWriteError(null);
+  }, []);
+
   const persist = useRef<
     (workspace: string, payload: P, keep: boolean, mayRemove: boolean) => void
   >(() => undefined);
   persist.current = (target, value, worthKeeping, mayRemove) => {
     const me = session.me();
     if (!me) return;
-    const done = cleared.current;
-    if (done && done.workspace === target && done.json === JSON.stringify(value)) return;
     const key = recordKey(feature, me.tab, target);
+    const done = cleared.current;
+    if (done && done.workspace === target && done.json === JSON.stringify(value)) {
+      session.dropUnwritten(key);
+      return;
+    }
+    const parts = { feature, tab: me.tab, workspace: target };
+    const envelope = (payload: unknown) =>
+      JSON.stringify(makeEnvelope(parts, payload, session.now()));
+    const raw = worthKeeping ? envelope(value) : null;
     try {
-      if (worthKeeping) {
-        const parts = { feature, tab: me.tab, workspace: target };
-        session.local.set(key, JSON.stringify(makeEnvelope(parts, value, session.now())));
+      if (raw !== null) {
+        session.local.set(key, raw);
+        session.dropUnwritten(key);
         if (done?.workspace === target) cleared.current = null;
-        if (writeErrorRef.current !== null) {
-          writeErrorRef.current = null;
-          setWriteError(null);
-        }
+        written();
         if (!wrote.current) {
           wrote.current = true;
-          // A draft of our own: older closed tabs' drafts of this editor can go.
+          // A draft of our own: a good moment to prune departed tabs' old ones.
           session.requestSweep();
         }
       } else if (mayRemove) {
+        session.dropUnwritten(key);
         session.local.remove(key);
       }
     } catch (error) {
-      reportError(worthKeeping ? 'save' : 'remove', error);
+      reportError(raw !== null ? 'save' : 'remove', error);
+      // Full: kept by the session, for every editor in this tab, and written
+      // once departed tabs' oldest drafts have made room.
+      if (raw !== null && isStorageFull(error))
+        session.writeWhenRoom(
+          key,
+          { payload: value, envelope, written },
+          roomNeeded(session.local, key, raw),
+        );
     }
   };
 
@@ -245,11 +286,7 @@ export function useWorkspaceDraft<P>({
       if (!me) return { own: null, first: false };
       let own: DraftEnvelope<P> | null = null;
       try {
-        own = parseEnvelope(
-          session.local.get(recordKey(feature, me.tab, target)),
-          codecRef.current,
-          { feature, tab: me.tab, workspace: target },
-        );
+        own = ownRecord(feature, me.tab, target, codecRef.current);
       } catch (error) {
         reportError('read', error);
       }
@@ -265,6 +302,7 @@ export function useWorkspaceDraft<P>({
       const me = session.me();
       const which = target ?? hydration.current?.workspace ?? last.current?.workspace ?? null;
       if (!me || !which) return;
+      session.dropUnwritten(recordKey(feature, me.tab, which));
       try {
         session.local.remove(recordKey(feature, me.tab, which));
       } catch (error) {
@@ -327,16 +365,18 @@ export interface OfferState<P> {
 interface HeldOffer<P> extends DraftOffer<P> {
   key: string | null;
   workspace: string;
-  /** The closed tab's page lifetime (a tab offer), to dismiss it. */
+  /** The departed tab's page lifetime (a tab offer), to dismiss it. */
   srcInstance: string | null;
   /** The old value's hash (a legacy offer), to dismiss it. */
   hash: string | null;
 }
 
 /**
- * At most one offer at a time, in the plan's order: a closed tab's draft for
- * this workspace, else (scratch only) the draft saved before this update. The
- * page decides eligibility: its own draft and a hand-off come first.
+ * At most one offer at a time, in the plan's order: a departed tab's draft
+ * for this workspace, shown at once (and withdrawn if that tab turns out to
+ * be reloading and comes back), else (scratch only) the draft saved before
+ * this update. The page decides eligibility: its own draft and a hand-off
+ * come first.
  */
 export function useDraftOffer<P>({
   feature,
@@ -370,18 +410,34 @@ export function useDraftOffer<P>({
     let cancelled = false;
     let timer: number | null = null;
     let release: (() => void) | null = null;
+    let shownKey: string | null = null;
+
+    // Shown, replaced or withdrawn; the record on offer is kept from this
+    // tab's own sweep and from making room.
+    const show = (next: HeldOffer<P> | null) => {
+      if (next?.key && next.key === shownKey) return;
+      release?.();
+      release = next?.key ? session.protect(next.key) : null;
+      shownKey = next?.key ?? null;
+      setHeld(next);
+    };
 
     const search = async () => {
+      timer = null;
       const ctx = await session.coordinated();
       const me = session.me();
-      if (!ctx || !me || cancelled) return;
+      if (!ctx || !me || cancelled || dismissedFor.current === workspace) return;
+      if (busyRef.current) {
+        // A restore under way settles the offer; look again after it.
+        timer = window.setTimeout(() => void search(), 500);
+        return;
+      }
       const { codec: decode, worth: worthOffering, legacy: legacyParse } = spec.current;
       try {
         const found = await findOffer(ctx, me, feature, workspace, decode, worthOffering);
         if (cancelled) return;
         if (found.offer) {
-          release = session.protect(found.offer.key);
-          setHeld({
+          show({
             kind: 'tab',
             key: found.offer.key,
             workspace,
@@ -390,21 +446,20 @@ export function useDraftOffer<P>({
             srcInstance: found.offer.srcInstance,
             hash: null,
           });
-          return;
-        }
-        if (found.recheckAt !== null) {
-          // A tab left moments ago: offer its draft once it has been gone long
-          // enough not to be a reload, and offer nothing older meanwhile.
-          timer = window.setTimeout(
-            () => void search(),
-            Math.max(50, found.recheckAt - ctx.now() + 50),
-          );
+          // Its tab left moments ago and may be reloading: look again once it
+          // cannot be, and the offer goes if the tab came back.
+          if (found.recheckAt !== null)
+            timer = window.setTimeout(
+              () => void search(),
+              Math.max(50, found.recheckAt - ctx.now() + 50),
+            );
           return;
         }
         if (legacyParse && workspace === SCRATCH) {
           const old = await findLegacy(ctx, feature, legacyParse);
-          if (old && !cancelled && worthOffering(old.payload)) {
-            setHeld({
+          if (cancelled) return;
+          if (old && worthOffering(old.payload)) {
+            show({
               kind: 'legacy',
               key: null,
               workspace,
@@ -413,8 +468,10 @@ export function useDraftOffer<P>({
               srcInstance: null,
               hash: old.hash,
             });
+            return;
           }
         }
+        show(null);
       } catch (failure) {
         session.warnOnce(
           `offer:${feature}`,
@@ -439,7 +496,9 @@ export function useDraftOffer<P>({
     // Compared by content, so a re-render that rebuilds an equal buffer is
     // not mistaken for an edit.
     const before = JSON.stringify(onScreen.current);
-    const unchanged = () => JSON.stringify(onScreen.current) === before;
+    // Kept from this tab's sweep and room-making until the restore is over,
+    // whatever becomes of the offer on screen (Codex on #141).
+    const unprotect = offer.key ? session.protect(offer.key) : () => undefined;
     try {
       const ctx = await session.coordinated();
       const me = session.me();
@@ -447,12 +506,27 @@ export function useDraftOffer<P>({
         setError('This browser cannot hand drafts between tabs right now.');
         return null;
       }
-      const result =
+      // A write of this tab's own still waiting for room there is newer work
+      // too, and the restore stands down for it.
+      const mine = recordKey(feature, me.tab, offer.workspace);
+      const unchanged = () =>
+        JSON.stringify(onScreen.current) === before && session.unwrittenFor(mine) === undefined;
+      // Full: room is made while the draft is claimed, so nothing takes it.
+      const room = (need: number) => session.makeRoom(need);
+      const result: AcceptResult<P> =
         offer.kind === 'tab' && offer.key
-          ? await acceptOffer(ctx, me, offer.key, spec.current.codec, unchanged)
+          ? await acceptOffer(ctx, me, offer.key, spec.current.codec, unchanged, room)
           : spec.current.legacy
-            ? await acceptLegacy(ctx, me, feature, offer.workspace, spec.current.legacy, unchanged)
-            : ({ status: 'gone' } as const);
+            ? await acceptLegacy(
+                ctx,
+                me,
+                feature,
+                offer.workspace,
+                spec.current.legacy,
+                unchanged,
+                room,
+              )
+            : { status: 'gone' };
       if (result.status === 'ok') {
         if (result.warning)
           log.warn(`drafts: ${feature} restore: ${result.warning}`, { module: 'drafts' });
@@ -481,6 +555,7 @@ export function useDraftOffer<P>({
       setError(`The draft could not be restored: ${result.reason}. It is still kept.`);
       return null;
     } finally {
+      unprotect();
       busyRef.current = false;
       setBusy(false);
     }

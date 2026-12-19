@@ -18,6 +18,7 @@ import {
   htmlUnescape,
   isSingleStringLiteral,
   minifyJs,
+  scriptName,
   stringifyJs,
   stripComments,
   unwrapIife,
@@ -30,6 +31,8 @@ import {
 import { formatBytes } from '../../core/format';
 import { putBrotliSeed } from '../../core/brotliSeed';
 import { putVariantTextSeed } from '../../core/variantSeed';
+import { relicTitle } from '../../core/relicNames';
+import { fileNameFor, saveText } from '../../core/saveBlob';
 import { usePanelFont } from '../../core/panelFont';
 import type { LokiConfig } from '../../core/loki';
 import { lokiSettings } from '../../core/settings';
@@ -302,6 +305,17 @@ export function LokiPage() {
     hubNavigate(navigate, '/brotli');
   };
 
+  // Loki keeps no title, so the download is named after the script's first
+  // function, class or top-level variable. A script that names nothing gets a
+  // relic title, as a fresh document does in the other editors, kept for the
+  // visit.
+  const [unnamed] = useState(() => relicTitle());
+  const fileName = useMemo(
+    () => fileNameFor(scriptName(code) ?? unnamed, 'loki', '.js'),
+    [code, unnamed],
+  );
+  const downloadCode = () => saveText(code, fileName, 'text/javascript');
+
   const clearAll = () => {
     if (!empty && !window.confirm('Clear the buffer?')) return;
     editorRef.current?.applyEdit(() => ({ doc: '', from: 0, to: 0 }));
@@ -418,21 +432,38 @@ export function LokiPage() {
           </h2>
           <p>Beautify, minify, and reshape JavaScript — or test a pattern in Regex mode.</p>
         </div>
-        <div className="loki-modetoggle" role="group" aria-label="Loki mode">
-          <button
-            type="button"
-            className={`loki-modetoggle__btn${mode === 'transforms' ? ' is-active' : ''}`}
-            onClick={() => setMode('transforms')}
+        <div className="rune-head-actions">
+          {/* The download is the transforms' script, so Regex mode, which edits
+              test text, disables it. It stays put: the toggle beside it must not
+              move under the finger that switches modes. */}
+          <Button
+            variant="ghost"
+            onClick={downloadCode}
+            disabled={empty || mode !== 'transforms'}
+            title={
+              mode === 'transforms'
+                ? `Download ${fileName}`
+                : 'Switch to Transforms to download the script'
+            }
           >
-            Transforms
-          </button>
-          <button
-            type="button"
-            className={`loki-modetoggle__btn${mode === 'regex' ? ' is-active' : ''}`}
-            onClick={() => setMode('regex')}
-          >
-            Regex
-          </button>
+            Download
+          </Button>
+          <div className="loki-modetoggle" role="group" aria-label="Loki mode">
+            <button
+              type="button"
+              className={`loki-modetoggle__btn${mode === 'transforms' ? ' is-active' : ''}`}
+              onClick={() => setMode('transforms')}
+            >
+              Transforms
+            </button>
+            <button
+              type="button"
+              className={`loki-modetoggle__btn${mode === 'regex' ? ' is-active' : ''}`}
+              onClick={() => setMode('regex')}
+            >
+              Regex
+            </button>
+          </div>
         </div>
       </div>
 

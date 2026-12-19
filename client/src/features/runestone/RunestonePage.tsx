@@ -13,8 +13,10 @@ import { copyText } from '../../core/copy';
 import { formatBytes } from '../../core/format';
 import {
   FORMAT_FILE,
+  JSONC_PROMOTED_NOTICE,
   JSON_FORMATS,
   asJsonFormat,
+  declaredFormat,
   decodeJsonlFile,
   formatJson,
   formatJsonl,
@@ -29,6 +31,7 @@ import {
   parseJsonl,
   pathAt,
   recordText,
+  resolveImportFormat,
   sortJsonKeys,
   toStrictJson,
   unescapeEmbedded,
@@ -45,7 +48,7 @@ import { takeRunestoneSeed } from '../../core/runestoneSeed';
 import { putBrotliSeed } from '../../core/brotliSeed';
 import { ApiError, HubUnavailableError, isHubClosed } from '../../core/api';
 import { usePanelFont } from '../../core/panelFont';
-import { saveText } from '../../core/saveBlob';
+import { fileNameFor, saveText } from '../../core/saveBlob';
 import { Button } from '../../core/ui/Button';
 import { Card } from '../../core/ui/Card';
 import { PanelFontControl, UndoRedoControl } from '../../core/ui/PanelControls';
@@ -60,6 +63,10 @@ import {
   updateRunestone,
 } from '../../core/runestone';
 import { TreeView } from '../../core/ui/TreeView';
+import { ImportFromUrl } from '../../core/ui/ImportFromUrl';
+import { useImportFromUrl } from '../../core/ui/useImportFromUrl';
+import { EDITOR_FILES } from '../../core/github/editors';
+import { importRulesFor } from '../../core/github/import';
 import { RecordNavigator } from './RecordNavigator';
 import './runestone.css';
 
@@ -84,13 +91,11 @@ const COPY_AS_JS_JSONL_REASON =
 /** Why the fold buttons are off in JSONL. */
 const FOLD_JSONL_REASON = 'Each JSONL record is one line: there is nothing to fold';
 
-/** The format a file's name or type says it is, or null when it says neither. */
-function formatOfFile(name: string, type: string): JsonFormat | null {
-  if (/\.jsonl$/i.test(name) || type === 'application/jsonl') return 'jsonl';
-  if (/\.jsonc$/i.test(name) || type === 'application/jsonc') return 'jsonc';
-  if (/\.json$/i.test(name) || type === 'application/json') return 'json';
-  return null;
-}
+/** The picker offers what a drop and a URL import accept: one list (`FORMAT_FILE`). */
+const PICKER_ACCEPT = [
+  ...JSON_FORMATS.map((option) => FORMAT_FILE[option].extension),
+  ...JSON_FORMATS.map((option) => FORMAT_FILE[option].mimeType),
+].join(',');
 
 /** The pre-PLAN-43 single-slot draft, offered once if it holds anything. */
 const LEGACY_DRAFT = legacyTextParse((text) => text.trim() === '');
@@ -116,13 +121,6 @@ function lineColAt(text: string, offset: number): { line: number; col: number } 
     }
   }
   return { line, col: offset - lineStart + 1 };
-}
-
-/** Title → export filename: strip path separators and other unsafe characters. */
-function exportFilename(title: string, format: JsonFormat): string {
-  // eslint-disable-next-line no-control-regex
-  const safe = title.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '').trim();
-  return `${safe || 'runestone'}${FORMAT_FILE[format].extension}`;
 }
 
 /** "gleaming-gungnir-abc123" → "Gleaming Gungnir" (drops an id-shaped tail). */
@@ -161,6 +159,8 @@ export function RunestonePage() {
   const [cursor, setCursor] = useState(0);
   const editorRef = useRef<JsonEditorHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // From URL (PLAN-45); `?from=` only on the unsaved editor.
+  const fromUrl = useImportFromUrl(!slug);
 
   const isScratch = phase === 'new' && docId === null;
   const blank = text.trim() === '';
@@ -339,6 +339,7 @@ export function RunestonePage() {
 
   const maxBytes = config.maxDocKb * 1024;
   const overCap = maxBytes !== null && stats.bytes > maxBytes;
+  const importRules = useMemo(() => importRulesFor('runestone', maxBytes), [maxBytes]);
 
   const debouncedCursor = useDebounced(cursor, 150);
   const cursorPath = useMemo(() => {
@@ -406,10 +407,10 @@ export function RunestonePage() {
     } catch (error) {
       if (isHubClosed(error)) {
         // The sheet already explains; on the standalone site its "Download
-        // instead" is this editor's own export, the local answer to "save".
+        // instead" is this editor's own Download, the local answer to "save".
         showBridgeClosed({
           reason: error instanceof HubUnavailableError ? 'standalone' : 'unreachable',
-          download: exportDocument,
+          download: downloadDocument,
         });
         return;
       }
@@ -669,18 +670,19 @@ export function RunestonePage() {
     if (target) gotoIssue(target);
   };
 
+  // The picker, a drop and From URL all end here, so the three agree (PLAN-45).
   // The file says which format it is: `.jsonc` opens as JSONC even when its
   // contents happen to be strict JSON, `.jsonl` as JSONL even when it holds a
-  // single record, and `.json` as JSON. A file that says neither keeps the
-  // current mode.
+  // single record, and `.json` as JSON, unless it fails strict JSON and passes
+  // as JSONC (a commented `tsconfig.json`), which opens as JSONC with a notice
+  // (`resolveImportFormat`). A file that says neither keeps the current mode.
   const importFile = async (file: File) => {
     const maxBytes = config.maxDocKb * 1024;
     if (maxBytes !== null && file.size > maxBytes) {
       fail(`That file is over the ${formatBytes(maxBytes)} limit.`);
       return;
     }
-    const fileFormat = formatOfFile(file.name, file.type);
-    const target = fileFormat ?? format;
+    const target = declaredFormat(file.name, file.type) ?? format;
     let content: string;
     let bom = false;
     if (target === 'jsonl') {
@@ -697,15 +699,18 @@ export function RunestonePage() {
     } else {
       content = await file.text();
     }
+    const resolved = resolveImportFormat(file.name, file.type, content);
     setText(content);
-    if (fileFormat) setFormat(fileFormat);
+    if (resolved) setFormat(resolved.format);
     const base = file.name.replace(/\.json[cl]?$/i, '').trim();
     if (base) setTitle(base);
-    const as = fileFormat ? ` as ${FORMAT_FILE[fileFormat].label}` : '';
+    const as = resolved ? ` as ${FORMAT_FILE[resolved.format].label}` : '';
     if (bom) {
       fail(
         `Imported ${file.name}${as}, but it starts with a byte-order mark, which JSONL does not allow.`,
       );
+    } else if (resolved?.promoted) {
+      ok(`Imported ${file.name}. ${JSONC_PROMOTED_NOTICE}.`);
     } else {
       ok(`Imported ${file.name}${as}`);
     }
@@ -721,15 +726,15 @@ export function RunestonePage() {
     event.preventDefault();
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    if (formatOfFile(file.name, file.type) === null) {
-      fail('Only .json, .jsonc and .jsonl files can be dropped here.');
+    if (declaredFormat(file.name, file.type) === null) {
+      fail(`Only ${EDITOR_FILES.runestone.label} can be dropped here.`);
       return;
     }
     await importFile(file);
   };
 
-  const exportDocument = () =>
-    saveText(text, exportFilename(title, format), FORMAT_FILE[format].mimeType);
+  const fileName = fileNameFor(title, 'runestone', FORMAT_FILE[format].extension);
+  const downloadDocument = () => saveText(text, fileName, FORMAT_FILE[format].mimeType);
 
   // Another tab's draft, or the pre-update one, taken into this tab (once).
   // On a saved document it is a working copy like this tab's own: checked
@@ -839,7 +844,7 @@ export function RunestonePage() {
               onChange={(event) => setTitle(event.target.value)}
             />
           </h2>
-          <p>Validate, explore, and shape JSON, JSONC or JSONL. The title names your export.</p>
+          <p>Validate, explore, and shape JSON, JSONC or JSONL. The title names your download.</p>
         </div>
         <div className="rune-head-actions">
           <Button
@@ -852,6 +857,14 @@ export function RunestonePage() {
           </Button>
           <Button onClick={() => void save()} disabled={!canSave}>
             {saving ? 'Carving…' : docId === null ? 'Save to Pensieve' : dirty ? 'Save' : 'Saved'}
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={downloadDocument}
+            disabled={blank}
+            title={`Download ${fileName}`}
+          >
+            Download
           </Button>
           <Button variant="ghost" onClick={() => hubNavigate(navigate, '/pensieve?type=runestone')}>
             Pensieve
@@ -1028,8 +1041,14 @@ export function RunestonePage() {
               <Button size="sm" variant="ghost" onClick={() => fileInputRef.current?.click()}>
                 Import
               </Button>
-              <Button size="sm" variant="ghost" disabled={empty} onClick={exportDocument}>
-                Export
+              <Button
+                ref={fromUrl.buttonRef}
+                size="sm"
+                variant="ghost"
+                title="Import a file from a GitHub link"
+                onClick={fromUrl.show}
+              >
+                From URL
               </Button>
               <Button
                 size="sm"
@@ -1241,9 +1260,18 @@ export function RunestonePage() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,.jsonc,.jsonl,application/json,application/jsonc,application/jsonl"
+        accept={PICKER_ACCEPT}
         hidden
         onChange={(event) => void onPickFile(event)}
+      />
+      <ImportFromUrl
+        open={fromUrl.open}
+        onClose={fromUrl.close}
+        rules={importRules}
+        onImport={importFile}
+        initialUrl={fromUrl.initialUrl}
+        returnFocusRef={fromUrl.buttonRef}
+        linkPath={EDITOR_FILES.runestone.path}
       />
     </>
   );
