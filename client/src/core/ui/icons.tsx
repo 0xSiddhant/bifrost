@@ -195,6 +195,12 @@ export const ChevronRightIcon = (p: IconProps) => (
   </svg>
 );
 
+export const ChevronDownIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
 export const DiffIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M12 4v16" />
