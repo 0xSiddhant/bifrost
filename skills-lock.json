@@ -14,13 +14,6 @@
       "source": "wshobson/agents",
       "sourceType": "github"
     },
-    "caveman": {
-      "commit": "c5fea1e0b4f1a619f1c92f0ca5faa78d746bff97",
-      "computedHash": "b51af74aacdadbc3c2d6bb79f05db58dc521854b87f7ffabd48faf286a81ed31",
-      "skillPath": "skills/caveman/SKILL.md",
-      "source": "juliusbrussee/caveman",
-      "sourceType": "github"
-    },
     "fastify-best-practices": {
       "commit": "3a0074d0e7b404a57990e9270bf4ddbe787823fb",
       "computedHash": "1e47aea2fa16ccb263e95202224d5d50cf7c782ddffa1fe1be40b98a2bd1e815",
@@ -47,6 +40,13 @@
       "computedHash": "d5a97de4772ce8bd340be2870235fe94a0c97ec19cfb33f1d9459d59a9dbbd40",
       "skillPath": "skills/productivity/grilling/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "ponytail": {
+      "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
+      "skillPath": "skills/ponytail/SKILL.md",
+      "source": "dietrichgebert/ponytail",
       "sourceType": "github"
     },
     "property-based-testing": {
