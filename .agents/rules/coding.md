@@ -87,6 +87,12 @@
 - **Root `package.json` keeps only what npm, CI, husky and muscle memory need** (`setup dev build start test lint typecheck backup restore api:spec test:e2e test:load prepare`). Variants are flags or subcommands of `./bifrost`, not new root scripts.
 - Not the `bifrost` LAN client: that is `cli/`, installed globally. `./bifrost` needs the checkout and never ships.
 
+## Third-party agent skills
+
+- **A skill listed in `skills-lock.json` is reference, not a rule.** Where one disagrees with `.agents/` (rules, decisions, architecture), Bifrost wins, and a skill is never the reason to change a decided choice. Known clashes: `fastify-best-practices` prefers `env-schema` + TypeBox, Node type stripping, `node:test`, `rotating-file-stream` and database plugins; Bifrost uses dotenv + zod, plain JSON Schema route schemas, `tsc`, Vitest, `pino-roll` and repository interfaces. `accessibility` and `web-design-guidelines` flag Heimdall's hidden entry, which is deliberate. A tool a skill says to install (`@axe-core/cli`, `@platformatic/flame`) becomes a dependency only through "Dependencies" above.
+- **Change them only with the `skills` CLI**, telemetry off: `DISABLE_TELEMETRY=1 npx skills add https://github.com/<owner>/<repo> --skill <name> -a claude-code -y` copies the skill into `.claude/skills/<name>` (it sees `.agents/skills` is the same folder and makes no link) and pins it in `skills-lock.json`; `npx skills check`, then `npx skills update <name>`; `npx skills remove <name>`. Never `--discover`, which installs every other skill of a source. Commit the copy and the lock (cloud sessions start from a clone). Never edit a vendored skill: its lock hash stops matching and an update overwrites it. Bifrost's own guidance goes in `.agents/` or a project skill.
+- **Before adding one:** read every file (it runs with the agent's full permissions), see its three security audits pass on skills.sh, and prefer a GitHub source kept by the tool's own maintainers. Never a `*.surge.sh` source.
+
 ## Frontend
 
 - Design tokens/themes only via CSS custom properties — never hardcode colors in components.

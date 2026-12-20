@@ -147,6 +147,8 @@ Add a line only for a decision a future change could plausibly undo without know
 - **2026-11-29** — `scripts/deploy-standalone.sh` replaces the container by stopping and renaming the old one, and starts that same container again if the new one does not answer in 30 s, if the run is cut short, or (next run) after it was killed; it looks names up with `docker container inspect` (a bare `docker inspect` also finds an image of that name) and prunes only images it pulled; the site listens on `127.0.0.1:8003`. CI publishes the image and never deploys it: no ssh, no server credentials in GitHub; the owner runs the script on the VPS. *Why:* owner. Rolling back to the old *image* would start it on the new port, leaving nginx's upstream dead after a first deploy from a hand-run container on 8002.
 - **2026-11-27** — The `.agents/` files are guidance, not a record: progress is one line per plan, decisions are the ones in force, plans are deleted once merged. *Why:* owner; they cost tokens every session and the code is the source of truth.
 
+- **2026-12-20** — Third-party agent skills from skills.sh (`fastify-best-practices`, `accessibility`, `web-design-guidelines`) are committed copies in `.claude/skills/`, pinned by `skills-lock.json`, changed only through the `skills` CLI and never edited; `.agents/` wins where one disagrees (owner). *Why:* cloud sessions start from a clone; an edited copy cannot be updated; and CLAUDE.md's "prefer a matching skill" would otherwise let generic advice (the Fastify skill's `env-schema` over zod) overrule a decided choice.
+
 ## Dependency overrides
 
 Each root `overrides` entry in `package.json` and why. Drop a line when its override goes.
