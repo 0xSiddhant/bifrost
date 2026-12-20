@@ -42,6 +42,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "karpathy-guidelines": {
+      "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+      "computedHash": "e64131803b0a34b8c39afc11338a74f8305cf8f69f750620bdf6cb38f6865c52",
+      "skillPath": "skills/karpathy-guidelines/SKILL.md",
+      "source": "forrestchang/andrej-karpathy-skills",
+      "sourceType": "github"
+    },
     "ponytail": {
       "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
       "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
