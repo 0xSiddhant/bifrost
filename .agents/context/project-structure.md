@@ -7,6 +7,7 @@ bifrost/
 ├── CLAUDE.md · AGENTS.md      # agent entry points → .agents/
 ├── bifrost                    # `./bifrost`: the repo task runner (scripts/bifrost/); NOT the LAN client (cli/)
 ├── .agents/                   # context/, rules/, memory/, plans/; skills → .claude/skills/
+├── skills-lock.json           # third-party skills copied into .claude/skills/, pinned (rules/coding.md)
 ├── .github/workflows/         # ci.yml, release.yml, publish-image.yml, audit.yml, sync-develop.yml
 ├── package.json               # npm workspaces: server, client, web, cli, e2e; root `overrides`
 ├── ecosystem.config.cjs       # PM2 apps (API, web host, mDNS), chosen by the launcher's flags
