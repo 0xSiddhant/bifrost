@@ -1,6 +1,14 @@
 # Changelog
 
 
+## v2.4.1
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.4.0...v2.4.1)
+
+### 🩹 Fixes
+
+- Bump es-toolkit from 1.49.0 to 1.54.0 ([#156](https://github.com/0xSiddhant/bifrost/pull/156))
+
 ## v2.4.0
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.3.4...v2.4.0)
