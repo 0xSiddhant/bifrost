@@ -1,6 +1,28 @@
 # Changelog
 
 
+## v2.4.2
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.4.1...v2.4.2)
+
+### 🩹 Fixes
+
+- Bump ua-parser-js from 2.0.10 to 2.0.11 ([#158](https://github.com/0xSiddhant/bifrost/pull/158))
+
+### 📖 Documentation
+
+- Record v2.4.0 as the latest release ([#154](https://github.com/0xSiddhant/bifrost/pull/154))
+
+### 🏡 Chore
+
+- Add third-party agent skills from skills.sh ([#155](https://github.com/0xSiddhant/bifrost/pull/155))
+- **client:** Take parse5 8.1.1 for a denial-of-service advisory ([0de0ee0](https://github.com/0xSiddhant/bifrost/commit/0de0ee0))
+
+### ❤️ Contributors
+
+- Claude
+- 0xSiddhant
+
 ## v2.4.1
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.4.0...v2.4.1)
