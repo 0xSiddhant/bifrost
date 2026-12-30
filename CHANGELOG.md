@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v2.4.4
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.4.3...v2.4.4)
+
+### 🩹 Fixes
+
+- Bump minimatch from 11.0.10 to 11.0.31 ([#160](https://github.com/0xSiddhant/bifrost/pull/160))
+
+### ❤️ Contributors
+
+- 0xSiddhant
+
 ## v2.4.3
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.4.2...v2.4.3)
