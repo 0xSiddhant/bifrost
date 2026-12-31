@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v2.4.5
+
+[compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.4.4...v2.4.5)
+
+### 🩹 Fixes
+
+- Clear the new glob, js-yaml and ws advisories ([#161](https://github.com/0xSiddhant/bifrost/pull/161))
+
+### ❤️ Contributors
+
+- 0xSiddhant
+
 ## v2.4.4
 
 [compare changes](https://github.com/0xSiddhant/bifrost/compare/v2.4.3...v2.4.4)
