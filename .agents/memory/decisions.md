@@ -152,9 +152,9 @@ Add a line only for a decision a future change could plausibly undo without know
 
 Each root `overrides` entry in `package.json` and why. Drop a line when its override goes.
 
-- **2026-07-25** — `brace-expansion ^5`: eslint 9's `minimatch@3` pulls a DoS-vulnerable version; the API is one unchanged function. Chosen over the eslint 10 major.
+- **2026-12-31** — `brace-expansion ^5.1.6`: eslint 9's `minimatch@3` pulls a DoS-vulnerable version; the API is one unchanged function. Chosen over the eslint 10 major. The floor is what `minimatch` 11.0.31 declares: an override replaces a parent's range, so npm never reports a lock that is behind it.
 - **2026-08-23** — `@esbuild-kit/core-utils → esbuild >=0.25.0`: drizzle-kit's pinned esbuild; scoped to that one path.
 - **2026-10-08** — `shell-quote ^1.12.0` (concurrently pins 1.9.0 exactly); `autocannon → hyperid ^4` (hyperid 3 needs a vulnerable uuid; 4 drops it with the same API); `mermaid → katex ^0.19` (mermaid only calls `renderToString`).
 - **2026-10-08** — `micromatch` is the in-repo shim `tools/micromatch-shim/`, wired as a root devDependency plus `"micromatch": "$micromatch"`. *Why:* eslint-plugin-boundaries pins micromatch 4.0.8, and the shim is its three functions copied on picomatch, never reaching `braces`; a `file:` path directly in `overrides` does not resolve.
 - **2026-10-09** — `handlebars ^4.7.10`: three critical JavaScript-injection advisories in ≤ 4.7.9.
-- **2026-11-02** — `glob ^14.0.3` and `minimatch ^11.0.4`: advisories with no backport, reaching us through eslint 9, typescript-eslint, archiver, @fastify/static and gaxios; every consumer's calls still work on the patched majors.
+- **2026-12-31** — `glob ^15.0.14` and `minimatch ^11.0.4`: advisories with no backport, reaching us through eslint 9, typescript-eslint, archiver, @fastify/static and gaxios; every consumer's calls still work on the patched majors. `glob` 15 because GHSA-w4g8-mp59-hhc3 has no fix in 14; it dropped the stream API, which neither `@fastify/static` nor `rimraf` uses.
